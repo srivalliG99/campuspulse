@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="cp-shield" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M32 4L10 13.5V30.5C10 44.8 19.4 56.9 32 60C44.6 56.9 54 44.8 54 30.5V13.5L32 4Z"
+    fill="url(#cp-shield)"
+    stroke="#FFFFFF"
+    stroke-width="2.5"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M17 33H24L28 24L34 41L39 29L42 33H47"
+    stroke="#FFFFFF"
+    stroke-width="3.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="48" cy="19" r="4" fill="#34D399" stroke="#FFFFFF" stroke-width="1.5" />
+</svg>

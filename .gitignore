@@ -1,0 +1,31 @@
+# Node & Web Build (both web-portal & android-app)
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-ssr/
+
+# Environment & Secrets
+.env
+.env.*
+**/.env
+**/.env.*
+*.local
+
+# Android & Gradle Build Artifacts
+android-app/android/.gradle/
+android-app/android/build/
+android-app/android/app/build/
+android-app/android/local.properties
+android-app/android/captures/
+android-app/android/.idea/
+android-app/.idea/
+*.iml
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# OS & Logs
+.DS_Store
+*.log

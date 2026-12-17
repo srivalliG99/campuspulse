@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- CampusPulse Shield (inset safely inside adaptive icon safe zone) -->
+    <path
+        android:pathData="M54,23 L29,33.7 L29,52.8 C29,68.9 39.7,82.6 54,86 C68.3,82.6 79,68.9 79,52.8 L79,33.7 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="29"
+                android:startY="25"
+                android:endX="79"
+                android:endY="84"
+                android:type="linear">
+                <item android:color="#1E3A8A" android:offset="0.0" />
+                <item android:color="#059669" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle Crest Chevron -->
+    <path
+        android:pathData="M43,38 L54,33.5 L65,38"
+        android:strokeColor="#70FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Pulse Wave transitioning into Resolution Checkmark -->
+    <path
+        android:pathData="M36.5,55.5 L44.5,55.5 L49.5,45 L55.5,64.5 L61.5,50 L65.5,55.5 L72,46.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Live Emerald Status Dot -->
+    <path
+        android:pathData="M72,38.5 m-4.5,0 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"
+        android:fillColor="#34D399"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.7" />
+</vector>

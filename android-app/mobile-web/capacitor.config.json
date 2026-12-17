@@ -1,0 +1,11 @@
+{
+  "appId": "com.campuspulse.app",
+  "appName": "CampusPulse",
+  "webDir": "dist",
+  "android": {
+    "path": "../android"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
