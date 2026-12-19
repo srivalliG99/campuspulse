@@ -1,0 +1,16 @@
+{
+  "name": "campuspulse-appium-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Appium Android E2E, Vulnerability & Unit Test Suite for CampusPulse",
+  "scripts": {
+    "unit": "node android_unit_tests.mjs",
+    "appium": "npx appium --allow-insecure uiautomator2:chromedriver_autodownload"
+  },
+  "dependencies": {
+    "appium": "^2.17.1"
+  },
+  "devDependencies": {
+    "appium-uiautomator2-driver": "^3.10.0"
+  }
+}
