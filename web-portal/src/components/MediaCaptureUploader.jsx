@@ -13,9 +13,89 @@ import {
   CheckCircle2,
   AlertCircle,
   Sparkles,
+  Loader2,
 } from 'lucide-react';
 import { isVideoFile } from '../utils/uiHelpers';
 import { useLanguage } from '../context/LanguageContext';
+
+const MAX_COMPRESS_THRESHOLD_BYTES = 1024 * 1024; // ~1 MB
+const MAX_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_IMAGE_WIDTH = 1600;
+const JPEG_QUALITY = 0.8;
+
+function isCompressibleImage(file) {
+  const mime = (file?.type || '').toLowerCase();
+  const name = (file?.name || '').toLowerCase();
+  return (
+    mime === 'image/jpeg' ||
+    mime === 'image/jpg' ||
+    mime === 'image/png' ||
+    mime === 'image/webp' ||
+    /\.(jpe?g|png|webp)$/.test(name)
+  );
+}
+
+function compressImageFile(file) {
+  return new Promise((resolve) => {
+    if (!file || !isCompressibleImage(file) || file.size <= MAX_COMPRESS_THRESHOLD_BYTES) {
+      resolve(file);
+      return;
+    }
+
+    const imgUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        URL.revokeObjectURL(imgUrl);
+        const origW = img.naturalWidth || img.width;
+        const origH = img.naturalHeight || img.height;
+        if (!origW || !origH) {
+          resolve(file);
+          return;
+        }
+        const scale = origW > MAX_IMAGE_WIDTH ? MAX_IMAGE_WIDTH / origW : 1;
+        const targetW = Math.round(origW * scale);
+        const targetH = Math.round(origH * scale);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || blob.size >= file.size) {
+              resolve(file);
+              return;
+            }
+            const nextName = (file.name || `photo_${Date.now()}.jpg`).replace(
+              /\.(png|webp|jpe?g)$/i,
+              '.jpg'
+            );
+            const compressed = new File([blob], nextName, {
+              type: 'image/jpeg',
+              lastModified: Date.now(),
+            });
+            if (file._geoTagged) compressed._geoTagged = true;
+            resolve(compressed);
+          },
+          'image/jpeg',
+          JPEG_QUALITY
+        );
+      } catch {
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(imgUrl);
+      resolve(file);
+    };
+    img.src = imgUrl;
+  });
+}
 
 function formatLiveTimestamp(date) {
   const datePart = date.toLocaleDateString('en-IN', {
@@ -92,6 +172,8 @@ export default function MediaCaptureUploader({
 
   // Object URL previews
   const [previews, setPreviews] = useState([]);
+  const [mediaError, setMediaError] = useState('');
+  const [processingMedia, setProcessingMedia] = useState(false);
 
   // Camera modal state
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -284,18 +366,45 @@ export default function MediaCaptureUploader({
     return () => clearInterval(id);
   }, [isRecording]);
 
-  const appendFiles = (incoming) => {
-    const merged = [...files, ...incoming].slice(0, maxFiles);
-    onChange(merged);
+  const appendFiles = async (incoming) => {
+    setMediaError('');
+    const valid = [];
+    const errors = [];
+
+    for (const file of incoming) {
+      if (isVideoFile(file) && file.size > MAX_VIDEO_BYTES) {
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+        errors.push(`"${file.name}" (${sizeMb} MB) exceeds the 25 MB video limit.`);
+        continue;
+      }
+      valid.push(file);
+    }
+
+    if (errors.length > 0) {
+      setMediaError(errors.join(' '));
+    }
+    if (valid.length === 0) return;
+
+    setProcessingMedia(true);
+    try {
+      const optimized = await Promise.all(valid.map((f) => compressImageFile(f)));
+      const merged = [...files, ...optimized].slice(0, maxFiles);
+      onChange(merged);
+    } finally {
+      setProcessingMedia(false);
+    }
   };
 
-  const handleDeviceFilePick = (e) => {
+  const handleDeviceFilePick = async (e) => {
     const picked = Array.from(e.target.files || []);
-    if (picked.length) appendFiles(picked);
     e.target.value = '';
+    if (picked.length) {
+      await appendFiles(picked);
+    }
   };
 
   const handleRemoveFile = (idx) => {
+    setMediaError('');
     onChange(files.filter((_, i) => i !== idx));
   };
 
@@ -448,17 +557,17 @@ export default function MediaCaptureUploader({
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              disabled={remainingSlots <= 0}
+              disabled={remainingSlots <= 0 || processingMedia}
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload size={14} style={{ color: 'var(--primary)' }} />
-              <span>{t('action.uploadFile')}</span>
+              {processingMedia ? <Loader2 size={14} className="spin" /> : <Upload size={14} style={{ color: 'var(--primary)' }} />}
+              <span>{processingMedia ? 'Optimizing...' : t('action.uploadFile')}</span>
             </button>
 
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              disabled={remainingSlots <= 0}
+              disabled={remainingSlots <= 0 || processingMedia}
               onClick={() => setCameraOpen(true)}
             >
               <Camera size={14} />
@@ -482,7 +591,7 @@ export default function MediaCaptureUploader({
             <button
               type="button"
               className="btn btn-outline"
-              disabled={remainingSlots <= 0}
+              disabled={remainingSlots <= 0 || processingMedia}
               onClick={() => fileInputRef.current?.click()}
               style={{
                 padding: compact ? '10px 12px' : '13px 16px',
@@ -490,15 +599,15 @@ export default function MediaCaptureUploader({
                 fontSize: compact ? '0.82rem' : '0.88rem',
               }}
             >
-              <Upload size={16} style={{ color: 'var(--primary)' }} />
-              <span>{t('action.uploadDevice')}</span>
+              {processingMedia ? <Loader2 size={16} className="spin" /> : <Upload size={16} style={{ color: 'var(--primary)' }} />}
+              <span>{processingMedia ? 'Optimizing image...' : t('action.uploadDevice')}</span>
             </button>
 
             {/* Option 2: Open Live Camera (Photo / Video) */}
             <button
               type="button"
               className="btn btn-primary"
-              disabled={remainingSlots <= 0}
+              disabled={remainingSlots <= 0 || processingMedia}
               onClick={() => setCameraOpen(true)}
               style={{
                 padding: compact ? '10px 12px' : '13px 16px',
@@ -524,7 +633,27 @@ export default function MediaCaptureUploader({
 
       {!slim && (
         <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '6px' }}>
-          Supports PNG, JPG, WEBP, MP4, MOV · {files.length}/{maxFiles} attached
+          Supports PNG, JPG, WEBP, MP4 (max 25 MB) · {files.length}/{maxFiles} attached
+        </div>
+      )}
+
+      {mediaError && (
+        <div
+          style={{
+            marginTop: '8px',
+            padding: '9px 12px',
+            borderRadius: '10px',
+            background: 'var(--accent-rose-soft)',
+            color: 'var(--accent-rose)',
+            fontSize: '0.8rem',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '7px',
+          }}
+        >
+          <AlertCircle size={15} style={{ flexShrink: 0 }} />
+          <span>{mediaError}</span>
         </div>
       )}
 

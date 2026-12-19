@@ -112,8 +112,13 @@ export function useNotifications(profile) {
           ? 'Anonymous Student'
           : t.changer?.full_name;
 
+        const isHoldRequest = (t.remarks || '').startsWith('[HOLD_REQUESTED]');
+        const cleanRemarks = isHoldRequest
+          ? (t.remarks || '').replace(/^\[HOLD_REQUESTED\]\s*/i, '')
+          : t.remarks || '';
+
         const kind =
-          t.status === 'Reopened'
+          isHoldRequest || t.status === 'Reopened'
             ? 'escalation'
             : t.status === 'Assigned'
               ? 'assignment'
@@ -125,8 +130,10 @@ export function useNotifications(profile) {
           status: t.status,
           complaintId: t.complaint_id,
           title: t.complaint.title,
-          subtitle: `Status changed to ${t.status}${changerLabel ? ` by ${changerLabel}` : ''}`,
-          detail: t.remarks || '',
+          subtitle: isHoldRequest
+            ? `Reassignment / Hold Requested${changerLabel ? ` by ${changerLabel}` : ''}`
+            : `Status changed to ${t.status}${changerLabel ? ` by ${changerLabel}` : ''}`,
+          detail: cleanRemarks,
           createdAt: t.created_at,
         });
       });
@@ -228,6 +235,20 @@ export function useNotifications(profile) {
     persistClearedIds(nextCleared);
   }, [notifications, clearedIds, persistClearedIds]);
 
+  const deleteNotifications = useCallback(
+    (ids) => {
+      if (!ids) return;
+      const list = Array.isArray(ids) ? ids : Array.from(ids);
+      if (list.length === 0) return;
+      const nextCleared = new Set(clearedIds);
+      list.forEach((id) => {
+        if (id) nextCleared.add(id);
+      });
+      persistClearedIds(nextCleared);
+    },
+    [clearedIds, persistClearedIds]
+  );
+
   return {
     notifications,
     unreadCount,
@@ -236,6 +257,7 @@ export function useNotifications(profile) {
     markAsRead,
     markAllAsRead,
     clearReadHistory,
+    deleteNotifications,
     refreshNotifications: fetchNotifications,
   };
 }

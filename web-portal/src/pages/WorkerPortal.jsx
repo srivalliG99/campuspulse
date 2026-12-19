@@ -25,6 +25,8 @@ import {
   BadgeCheck,
   Save,
   Trash2,
+  PauseCircle,
+  RotateCcw,
 } from 'lucide-react';
 import { supabase, MEDIA_BUCKET } from '../supabaseClient';
 import SidebarLayout from '../components/SidebarLayout';
@@ -44,10 +46,19 @@ import SettingsPage from './SettingsPage';
 import { formatDateTime, formatShortDate, formatComplaintId, isVideoFile, sanitizeFileName, sortByUrgencyAndLikes } from '../utils/uiHelpers';
 import { useNotifications } from '../hooks/useNotifications';
 import { useLanguage } from '../context/LanguageContext';
+import { useNetwork } from '../context/NetworkContext';
+
+const HOLD_QUICK_REASONS = [
+  'Wrong department',
+  'Waiting for spare parts',
+  'Requires specialist vendor',
+  'Access unavailable at site',
+];
 
 export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
   const [activeTab, setActiveTab] = useState('overview');
   const { t } = useLanguage();
+  const { requireOnline } = useNetwork();
   const notificationState = useNotifications(profile);
 
   const [tasks, setTasks] = useState([]);
@@ -55,6 +66,7 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
   const [commentsMap, setCommentsMap] = useState({});
   const [receivedFeedbackMap, setReceivedFeedbackMap] = useState({});
   const [principalReviewNotes, setPrincipalReviewNotes] = useState([]);
+  const [allTaskTimeline, setAllTaskTimeline] = useState([]);
   const [sortByUrgency, setSortByUrgency] = useState(true);
   const [loading, setLoading] = useState(true);
 
@@ -67,6 +79,9 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
   const [beforeFiles, setBeforeFiles] = useState([]);
   const [afterFiles, setAfterFiles] = useState([]);
   const [workRemarks, setWorkRemarks] = useState('');
+  const [holdTask, setHoldTask] = useState(null);
+  const [holdReason, setHoldReason] = useState('');
+  const [holdNotice, setHoldNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [detailsNotice, setDetailsNotice] = useState({ type: '', text: '' });
   const [uploadNotice, setUploadNotice] = useState({ type: '', text: '' });
@@ -104,7 +119,6 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
         supabase
           .from('status_timeline')
           .select('*, changer:profiles!changed_by(full_name, role)')
-          .in('status', ['Resolved', 'In Progress'])
           .order('created_at', { ascending: false }),
       ]);
 
@@ -140,9 +154,13 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
       });
       setReceivedFeedbackMap(rfMap);
 
+      const matchedTimeline = (tlData || []).filter((item) => matchedIdSet.has(item.complaint_id));
+      setAllTaskTimeline(matchedTimeline);
       setPrincipalReviewNotes(
-        (tlData || []).filter(
-          (item) => matchedIdSet.has(item.complaint_id) && item.changer?.role === 'principal'
+        matchedTimeline.filter(
+          (item) =>
+            ['Resolved', 'In Progress'].includes(item.status) &&
+            item.changer?.role === 'principal'
         )
       );
     } catch (err) {
@@ -194,6 +212,33 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
     () => departmentTasks.filter((t) => t.status === 'Resolved'),
     [departmentTasks]
   );
+
+  const holdRequestMap = useMemo(() => {
+    const map = {};
+    allTaskTimeline.forEach((ev) => {
+      if (map[ev.complaint_id] !== undefined) return;
+      if ((ev.remarks || '').startsWith('[HOLD_REQUESTED]')) {
+        map[ev.complaint_id] = {
+          reason: (ev.remarks || '').replace(/^\[HOLD_REQUESTED\]\s*/i, ''),
+          createdAt: ev.created_at,
+        };
+      } else if (['Assigned', 'Verification Pending', 'Resolved', 'Rejected'].includes(ev.status) && ev.changer?.role === 'principal') {
+        map[ev.complaint_id] = null;
+      }
+    });
+    return map;
+  }, [allTaskTimeline]);
+
+  const reopenReasonMap = useMemo(() => {
+    const map = {};
+    allTaskTimeline.forEach((ev) => {
+      if (map[ev.complaint_id] !== undefined) return;
+      if (ev.status === 'Reopened') {
+        map[ev.complaint_id] = ev.remarks || 'Reopened by student.';
+      }
+    });
+    return map;
+  }, [allTaskTimeline]);
 
   const stats = useMemo(() => {
     const total = departmentTasks.length;
@@ -260,7 +305,52 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
     setTimelineItems(data || []);
   };
 
+  const openHoldModal = (task) => {
+    if (!task || !['Assigned', 'In Progress', 'Reopened'].includes(task.status)) return;
+    setDetailsTask(null);
+    setUploadTask(null);
+    setHoldTask(task);
+    setHoldReason('');
+    setHoldNotice('');
+  };
+
+  const handleRequestHold = async (e) => {
+    e.preventDefault();
+    if (!holdTask || busy) return;
+    const cleanReason = holdReason.trim();
+    if (!cleanReason) {
+      setHoldNotice('Please select or enter a short reason before submitting.');
+      return;
+    }
+    if (!requireOnline((msg) => setHoldNotice(msg))) return;
+
+    setBusy(true);
+    setHoldNotice('');
+    try {
+      const workerName = profile?.full_name || 'Maintenance Worker';
+      const deptLabel = profile?.department || 'Maintenance';
+      const { error } = await supabase.from('status_timeline').insert({
+        complaint_id: holdTask.id,
+        status: holdTask.status,
+        changed_by: profile.id,
+        remarks: `[HOLD_REQUESTED] ${workerName} (${deptLabel}): ${cleanReason}`,
+      });
+      if (error) throw error;
+
+      setHoldTask(null);
+      setHoldReason('');
+      await fetchWorkerTasks();
+      showToast('success', 'Reassignment / Hold request sent to Principal.');
+    } catch (err) {
+      setHoldNotice(err.message || 'Could not submit reassignment / hold request.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleMarkInProgress = async (task) => {
+    if (busy) return;
+    if (!requireOnline((msg) => showToast('error', msg))) return;
     setBusy(true);
     setDetailsNotice({ type: '', text: '' });
     try {
@@ -316,6 +406,7 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
 
   const handleDeleteSavedProof = async (mediaItem) => {
     if (!mediaItem || busy) return;
+    if (!requireOnline((msg) => setUploadNotice({ type: 'error', text: msg }))) return;
     setBusy(true);
     setUploadNotice({ type: '', text: '' });
     try {
@@ -346,8 +437,9 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
   };
 
   const handleSaveBeforeProof = async () => {
-    if (!uploadTask || beforeFiles.length === 0) return;
+    if (busy || !uploadTask || beforeFiles.length === 0) return;
     setUploadNotice({ type: '', text: '' });
+    if (!requireOnline((msg) => setUploadNotice({ type: 'error', text: msg }))) return;
     setBusy(true);
     try {
       await uploadStageFiles(uploadTask.id, beforeFiles, 'worker_before');
@@ -387,8 +479,9 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
 
   const handleSubmitVerification = async (e) => {
     e.preventDefault();
-    if (!uploadTask) return;
+    if (busy || !uploadTask) return;
     setUploadNotice({ type: '', text: '' });
+    if (!requireOnline((msg) => setUploadNotice({ type: 'error', text: msg }))) return;
 
     const existingMedia = mediaMap[uploadTask.id] || [];
     const hasExistingBefore = existingMedia.some((m) => m.stage === 'worker_before');
@@ -680,6 +773,8 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
                 const commentCount = (commentsMap[task.id] || []).length;
                 const isPendingApproval = task.status === 'Pending Approval';
                 const isPrincipalApproved = !isPendingApproval;
+                const holdReq = holdRequestMap[task.id];
+                const reopenReason = task.status === 'Reopened' ? reopenReasonMap[task.id] : null;
                 return (
                   <div
                     key={task.id}
@@ -715,6 +810,18 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
                               <StatusBadge status={task.status} />
                             </>
                           )}
+                          {holdReq && (
+                            <span
+                              className="badge"
+                              style={{
+                                background: 'var(--accent-rose-soft)',
+                                color: 'var(--accent-rose)',
+                                border: '1px solid color-mix(in srgb, var(--accent-rose) 36%, transparent)',
+                              }}
+                            >
+                              <PauseCircle size={11} /> Reassignment / Hold Requested
+                            </span>
+                          )}
                         </div>
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{formatShortDate(task.created_at)}</span>
                       </div>
@@ -723,6 +830,26 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
                       <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                         {task.description}
                       </p>
+
+                      {reopenReason && (
+                        <div
+                          style={{
+                            marginTop: '10px',
+                            padding: '8px 10px',
+                            borderRadius: '8px',
+                            background: 'var(--accent-rose-soft)',
+                            color: 'var(--accent-rose)',
+                            fontSize: '0.78rem',
+                            fontWeight: 600,
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '6px',
+                          }}
+                        >
+                          <RotateCcw size={14} style={{ flexShrink: 0, marginTop: '1px' }} />
+                          <span>{reopenReason}</span>
+                        </div>
+                      )}
 
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '12px' }}>
                         <PriorityBadge priority={task.priority} upvoteCount={task.upvote_count} />
@@ -786,10 +913,22 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
                         <Eye size={14} /> {t('action.viewDetails')}
                       </button>
                       {isPrincipalApproved && ['Assigned', 'In Progress', 'Reopened'].includes(task.status) && (
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => openUploadModal(task)}>
-                          <Camera size={14} />{' '}
-                          {hasSavedBefore ? t('action.uploadAfterComplete') : t('action.uploadBeforeAfter')}
-                        </button>
+                        <>
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => openUploadModal(task)}>
+                            <Camera size={14} />{' '}
+                            {hasSavedBefore ? t('action.uploadAfterComplete') : t('action.uploadBeforeAfter')}
+                          </button>
+                          {['Assigned', 'In Progress'].includes(task.status) && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              style={{ color: 'var(--accent-rose)', borderColor: 'color-mix(in srgb, var(--accent-rose) 35%, transparent)' }}
+                              onClick={() => openHoldModal(task)}
+                            >
+                              <PauseCircle size={14} /> Request Reassignment / Hold
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -869,6 +1008,7 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
           onMarkAsRead={notificationState.markAsRead}
           onMarkAllAsRead={notificationState.markAllAsRead}
           onClearReadHistory={notificationState.clearReadHistory}
+          onDeleteNotifications={notificationState.deleteNotifications}
           onSelectComplaint={handleNotificationSelect}
         />
       )}
@@ -923,6 +1063,18 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
                       </span>
                       <StatusBadge status={detailsTask.status} />
                     </>
+                  )}
+                  {holdRequestMap[detailsTask.id] && (
+                    <span
+                      className="badge"
+                      style={{
+                        background: 'var(--accent-rose-soft)',
+                        color: 'var(--accent-rose)',
+                        border: '1px solid color-mix(in srgb, var(--accent-rose) 36%, transparent)',
+                      }}
+                    >
+                      <PauseCircle size={11} /> Reassignment / Hold Requested
+                    </span>
                   )}
                   <span
                     className="badge"
@@ -1275,6 +1427,91 @@ export default function WorkerPortal({ profile, onProfileUpdate, onLogout }) {
           </div>
         );
       })()}
+
+      {/* REQUEST REASSIGNMENT / HOLD MODAL */}
+      {holdTask && (
+        <div className="modal-backdrop" onClick={() => !busy && setHoldTask(null)}>
+          <div className="modal-card" style={{ maxWidth: '480px' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '12px' }}>
+              <div>
+                <h2 style={{ fontSize: '1.15rem', fontWeight: 800 }}>Request Reassignment / Hold</h2>
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  {formatComplaintId(holdTask.id)} · {holdTask.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={busy}
+                onClick={() => setHoldTask(null)}
+                aria-label="Close modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleRequestHold} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div>
+                <label className="label">Quick Reasons</label>
+                <div className="pill-group">
+                  {HOLD_QUICK_REASONS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className={`pill ${holdReason === preset ? 'active' : ''}`}
+                      onClick={() => setHoldReason(preset)}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="label">Reason for Hold / Reassignment *</label>
+                <textarea
+                  className="textarea"
+                  style={{ minHeight: '88px' }}
+                  placeholder="Explain why this task needs reassignment or is temporarily on hold..."
+                  value={holdReason}
+                  onChange={(e) => setHoldReason(e.target.value)}
+                  required
+                />
+              </div>
+
+              {holdNotice && (
+                <div
+                  style={{
+                    padding: '9px 12px',
+                    borderRadius: '9px',
+                    background: 'var(--accent-rose-soft)',
+                    color: 'var(--accent-rose)',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  {holdNotice}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '4px' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={busy}
+                  onClick={() => setHoldTask(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-danger btn-sm" disabled={busy}>
+                  {busy ? <Loader2 size={14} className="spin" /> : <PauseCircle size={14} />}
+                  <span>{busy ? 'Sending Request...' : 'Send Request to Principal'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </SidebarLayout>
   );
 }

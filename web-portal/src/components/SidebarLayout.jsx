@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import AppLogo from './AppLogo';
 import NotificationBell from './NotificationBell';
+import ConfirmModal from './ConfirmModal';
 import { useTheme, WALLPAPER_PRESETS } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { getInitials, getRoleBadgeInfo } from '../utils/uiHelpers';
@@ -30,6 +31,7 @@ export default function SidebarLayout({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   const { themeId, themes, setThemeId, localBgUrl } = useTheme();
   const { t } = useLanguage();
@@ -189,7 +191,7 @@ export default function SidebarLayout({
           <button
             type="button"
             className="nav-item"
-            onClick={onLogout}
+            onClick={() => setLogoutConfirmOpen(true)}
             style={{ color: '#FECDD3' }}
             title="Sign out"
           >
@@ -326,6 +328,20 @@ export default function SidebarLayout({
 
         <main className="page-content">{children}</main>
       </div>
+
+      <ConfirmModal
+        open={logoutConfirmOpen}
+        title="Sign Out of CampusPulse?"
+        message="You will be returned to the sign-in screen."
+        confirmLabel={t('nav.logout')}
+        cancelLabel="Stay Signed In"
+        tone="danger"
+        onConfirm={() => {
+          setLogoutConfirmOpen(false);
+          onLogout();
+        }}
+        onCancel={() => setLogoutConfirmOpen(false)}
+      />
     </div>
   );
 }

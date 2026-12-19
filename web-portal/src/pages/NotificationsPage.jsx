@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   CheckCheck,
+  CheckSquare,
   Trash2,
   Activity,
   UserCheck,
@@ -9,8 +10,12 @@ import {
   AlertTriangle,
   ExternalLink,
   Loader2,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 import { formatDateTime } from '../utils/uiHelpers';
+import ConfirmModal from '../components/ConfirmModal';
+import { useNetwork } from '../context/NetworkContext';
 
 function getKindMeta(kind) {
   switch (kind) {
@@ -53,15 +58,36 @@ export default function NotificationsPage({
   onMarkAsRead,
   onMarkAllAsRead,
   onClearReadHistory,
+  onDeleteNotifications,
   onSelectComplaint,
 }) {
   const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'read'
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const { requireOnline } = useNetwork();
 
   const filtered = useMemo(() => {
     if (filter === 'unread') return notifications.filter((n) => !n.isRead);
     if (filter === 'read') return notifications.filter((n) => n.isRead);
     return notifications;
   }, [notifications, filter]);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const allFilteredSelected =
+    filtered.length > 0 && filtered.every((n) => selectedSet.has(n.id));
+
+  // Keep selectedIds synced if underlying notifications change
+  useEffect(() => {
+    const activeIds = new Set(notifications.map((n) => n.id));
+    setSelectedIds((prev) => prev.filter((id) => activeIds.has(id)));
+  }, [notifications]);
+
+  useEffect(() => {
+    if (!toastMsg) return undefined;
+    const timer = setTimeout(() => setToastMsg(''), 3000);
+    return () => clearTimeout(timer);
+  }, [toastMsg]);
 
   const handleOpenNotification = (notif) => {
     if (!notif.isRead && onMarkAsRead) {
@@ -72,8 +98,70 @@ export default function NotificationsPage({
     }
   };
 
+  const handleToggleSelect = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleToggleSelectAll = () => {
+    if (selectedIds.length > 0) {
+      setSelectedIds([]);
+      return;
+    }
+    setSelectedIds(filtered.map((n) => n.id));
+  };
+
+  const handleSelectAllFiltered = () => {
+    setSelectedIds(filtered.map((n) => n.id));
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedIds.length === 0 || !onDeleteNotifications) return;
+    if (!requireOnline()) return;
+    setConfirmDeleteOpen(true);
+  };
+
+  const confirmDeleteSelected = () => {
+    setConfirmDeleteOpen(false);
+    if (selectedIds.length === 0 || !onDeleteNotifications) return;
+    const count = selectedIds.length;
+    onDeleteNotifications(selectedIds);
+    setSelectedIds([]);
+    setToastMsg(`Deleted ${count} notification${count === 1 ? '' : 's'}`);
+  };
+
+  const handleDeleteSingle = (e, id) => {
+    e.stopPropagation();
+    if (!onDeleteNotifications) return;
+    onDeleteNotifications([id]);
+    setSelectedIds((prev) => prev.filter((item) => item !== id));
+    setToastMsg('Deleted 1 notification');
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '980px' }}>
+      {toastMsg && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 14px',
+            borderRadius: '12px',
+            background: 'var(--secondary-soft)',
+            color: 'var(--secondary)',
+            border: '1px solid color-mix(in srgb, var(--secondary) 35%, transparent)',
+            fontSize: '0.84rem',
+            fontWeight: 700,
+          }}
+        >
+          <CheckCircle2 size={16} />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
       {/* Header Toolbar */}
       <section className="glass-card" style={{ padding: '20px 22px' }}>
         <div
@@ -102,7 +190,7 @@ export default function NotificationsPage({
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
             <button
               type="button"
               className="btn btn-primary btn-sm"
@@ -122,6 +210,44 @@ export default function NotificationsPage({
               <Trash2 size={14} />
               <span>Clear Read History</span>
             </button>
+
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={filtered.length === 0 && selectedIds.length === 0}
+              onClick={handleToggleSelectAll}
+            >
+              {selectedIds.length > 0 ? <X size={14} /> : <CheckSquare size={14} />}
+              <span>{selectedIds.length > 0 ? 'Cancel' : 'Select All'}</span>
+            </button>
+
+            {selectedIds.length > 0 && !allFilteredSelected && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleSelectAllFiltered}
+              >
+                <CheckSquare size={14} />
+                <span>Select All ({filtered.length})</span>
+              </button>
+            )}
+
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handleDeleteSelected}
+                style={{
+                  background: 'var(--accent-rose-soft)',
+                  color: 'var(--accent-rose)',
+                  borderColor: 'color-mix(in srgb, var(--accent-rose) 38%, transparent)',
+                  fontWeight: 700,
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Delete Selected ({selectedIds.length})</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -179,12 +305,20 @@ export default function NotificationsPage({
           {filtered.map((n) => {
             const meta = getKindMeta(n.kind);
             const Icon = meta.icon;
+            const isSelected = selectedSet.has(n.id);
 
             return (
-              <button
+              <div
                 key={n.id}
-                type="button"
                 onClick={() => handleOpenNotification(n)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleOpenNotification(n);
+                  }
+                }}
                 className="glass-card glass-card-hover"
                 style={{
                   width: '100%',
@@ -195,11 +329,41 @@ export default function NotificationsPage({
                   gap: '14px',
                   cursor: 'pointer',
                   borderLeft: !n.isRead ? '4px solid var(--primary)' : '1px solid var(--border-color)',
-                  background: !n.isRead
-                    ? 'color-mix(in srgb, var(--primary-soft) 55%, var(--bg-surface-solid))'
-                    : 'var(--bg-surface)',
+                  outline: isSelected ? '2px solid var(--primary)' : 'none',
+                  background: isSelected
+                    ? 'color-mix(in srgb, var(--primary-soft) 70%, var(--bg-surface-solid))'
+                    : !n.isRead
+                      ? 'color-mix(in srgb, var(--primary-soft) 55%, var(--bg-surface-solid))'
+                      : 'var(--bg-surface)',
                 }}
               >
+                {/* Selection Checkbox */}
+                <label
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '4px',
+                    marginTop: '6px',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => handleToggleSelect(n.id)}
+                    aria-label={`Select notification ${n.title}`}
+                    style={{
+                      width: '18px',
+                      height: '18px',
+                      accentColor: 'var(--primary)',
+                      cursor: 'pointer',
+                    }}
+                  />
+                </label>
+
                 <div
                   style={{
                     width: '40px',
@@ -243,10 +407,10 @@ export default function NotificationsPage({
                     </span>
                   </div>
 
-                  <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-primary)', marginTop: '6px' }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-primary)', marginTop: '6px', overflowWrap: 'anywhere' }}>
                     {n.title}
                   </div>
-                  <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '2px', overflowWrap: 'anywhere' }}>
                     {n.subtitle}
                   </div>
                   {n.detail && (
@@ -256,6 +420,7 @@ export default function NotificationsPage({
                         color: 'var(--text-muted)',
                         marginTop: '4px',
                         lineHeight: 1.45,
+                        overflowWrap: 'anywhere',
                       }}
                     >
                       {n.detail}
@@ -263,14 +428,47 @@ export default function NotificationsPage({
                   )}
                 </div>
 
-                <div style={{ color: 'var(--primary)', alignSelf: 'center', flexShrink: 0 }}>
-                  <ExternalLink size={16} />
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '10px',
+                    flexShrink: 0,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={(e) => handleDeleteSingle(e, n.id)}
+                    aria-label="Delete notification"
+                    title="Delete notification"
+                    style={{
+                      padding: '5px',
+                      color: 'var(--accent-rose)',
+                      borderRadius: '8px',
+                    }}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                  <ExternalLink size={16} style={{ color: 'var(--primary)' }} />
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
       )}
+
+      <ConfirmModal
+        open={confirmDeleteOpen}
+        title="Delete Selected Notifications?"
+        message={`Remove ${selectedIds.length} selected notification${selectedIds.length === 1 ? '' : 's'} from your inbox?`}
+        confirmLabel={`Delete (${selectedIds.length})`}
+        cancelLabel="Cancel"
+        tone="danger"
+        onConfirm={confirmDeleteSelected}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </div>
   );
 }

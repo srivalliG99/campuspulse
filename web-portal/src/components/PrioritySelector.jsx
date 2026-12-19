@@ -4,7 +4,7 @@ import { useLanguage } from '../context/LanguageContext';
 
 const PRIORITY_KEYS = ['High', 'Medium', 'Low'];
 
-export default function PrioritySelector({ value = 'Medium', onChange, label = 'Priority / Urgency Level' }) {
+export default function PrioritySelector({ value = '', onChange, label = 'Priority / Urgency Level' }) {
   const { t } = useLanguage();
 
   return (

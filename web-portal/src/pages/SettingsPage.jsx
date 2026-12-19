@@ -13,12 +13,14 @@ import {
 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useLanguage } from '../context/LanguageContext';
+import { useNetwork } from '../context/NetworkContext';
 import { TRANSLATIONS } from '../utils/translations';
 import PasswordInput from '../components/PasswordInput';
 import { getInitials } from '../utils/uiHelpers';
 
 export default function SettingsPage({ profile, onAccountDeleted }) {
   const { language, setLanguage, languages, t } = useLanguage();
+  const { requireOnline } = useNetwork();
   const isStudent = profile?.role === 'student';
 
   // Portal Language toast
@@ -38,7 +40,10 @@ export default function SettingsPage({ profile, onAccountDeleted }) {
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
+    if (passwordSaving) return;
     setPasswordFeedback({ type: '', text: '' });
+
+    if (!requireOnline((msg) => setPasswordFeedback({ type: 'error', text: msg }))) return;
 
     if (newPassword.length < 6) {
       setPasswordFeedback({ type: 'error', text: 'Password must be at least 6 characters.' });
@@ -65,6 +70,8 @@ export default function SettingsPage({ profile, onAccountDeleted }) {
 
   const handleDeleteAccount = async (e) => {
     e.preventDefault();
+    if (deleting) return;
+    if (!requireOnline((msg) => setDeleteError(msg))) return;
     if (deleteConfirmText.trim() !== 'DELETE') {
       setDeleteError('Please type DELETE in uppercase to confirm.');
       return;
@@ -131,6 +138,8 @@ export default function SettingsPage({ profile, onAccountDeleted }) {
                 borderRadius: '50%',
                 objectFit: 'cover',
                 border: '3px solid var(--primary)',
+                flexShrink: 0,
+                aspectRatio: '1 / 1',
               }}
             />
           ) : (
@@ -146,6 +155,8 @@ export default function SettingsPage({ profile, onAccountDeleted }) {
                 justifyContent: 'center',
                 fontSize: '1.4rem',
                 fontWeight: 800,
+                flexShrink: 0,
+                aspectRatio: '1 / 1',
               }}
             >
               {getInitials(profile?.full_name)}
@@ -437,6 +448,24 @@ export default function SettingsPage({ profile, onAccountDeleted }) {
           </button>
         </div>
       </section>
+
+      {/* About CampusPulse Footer */}
+      <footer
+        className="glass-card"
+        style={{
+          padding: '16px 22px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          fontSize: '0.82rem',
+          color: 'var(--text-muted)',
+        }}
+      >
+        <span style={{ fontWeight: 700, color: 'var(--text-secondary)' }}>About CampusPulse</span>
+        <span>CampusPulse v1.0 · Build 2026</span>
+      </footer>
 
       {/* Delete Account Confirmation Modal */}
       {deleteModalOpen && (

@@ -51,6 +51,7 @@ import { polishGrievanceScript } from '../utils/grammarPolisher';
 import { formatDateTime, formatShortDate, formatComplaintId, isVideoFile, sanitizeFileName } from '../utils/uiHelpers';
 import { useNotifications } from '../hooks/useNotifications';
 import { useLanguage } from '../context/LanguageContext';
+import { useNetwork } from '../context/NetworkContext';
 
 function extractStoragePath(fileUrl) {
   if (!fileUrl) return null;
@@ -79,7 +80,7 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
   const [description, setDescription] = useState('');
   const [locationType, setLocationType] = useState('Classroom');
   const [category, setCategory] = useState('General Maintenance');
-  const [priority, setPriority] = useState('Medium');
+  const [priority, setPriority] = useState('');
   const [isCategoryManuallySet, setIsCategoryManuallySet] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -102,7 +103,9 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
   const [rating, setRating] = useState(5);
   const [feedbackComment, setFeedbackComment] = useState('');
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [showReopenBox, setShowReopenBox] = useState(false);
   const [modalNotice, setModalNotice] = useState({ type: '', text: '' });
+  const { requireOnline } = useNetwork();
 
   // Action Toast
   const [actionToast, setActionToast] = useState({ type: '', text: '' });
@@ -365,6 +368,7 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
     setModalNotice({ type: '', text: '' });
     setRating(5);
     setFeedbackComment('');
+    setShowReopenBox(false);
     setTimelineLoading(true);
     try {
       const { data, error } = await supabase
@@ -492,8 +496,10 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
+    if (editSaving) return;
     if (!editingComplaint || !canModifyPending(editingComplaint)) return;
     setEditError('');
+    if (!requireOnline(setEditError)) return;
 
     if (!editTitle.trim() || !editDescription.trim()) {
       setEditError('Please fill in both title and description.');
@@ -621,7 +627,9 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
   };
 
   const handleConfirmDelete = async () => {
+    if (deleteBusy) return;
     if (!deletingComplaint || !canModifyPending(deletingComplaint)) return;
+    if (!requireOnline(setDeleteError)) return;
     setDeleteBusy(true);
     setDeleteError('');
     try {
@@ -666,10 +674,18 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
 
   const handleSubmitGrievance = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitAlert({ type: '', text: '' });
+
+    if (!requireOnline((msg) => setSubmitAlert({ type: 'error', text: msg }))) return;
 
     if (!title.trim() || !description.trim()) {
       setSubmitAlert({ type: 'error', text: 'Please fill in both title and description.' });
+      return;
+    }
+
+    if (!priority) {
+      setSubmitAlert({ type: 'error', text: 'Please select an urgency level (High, Medium, or Low).' });
       return;
     }
 
@@ -740,7 +756,7 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
       setTitle('');
       setDescription('');
       setLocationType('Classroom');
-      setPriority('Medium');
+      setPriority('');
       setIsCategoryManuallySet(false);
       setIsAnonymous(false);
       setSelectedFiles([]);
@@ -757,6 +773,7 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
   };
 
   const handleToggleUpvote = async (complaint) => {
+    if (!requireOnline((msg) => showToast('error', msg))) return;
     const hasUpvoted = upvotedIds.has(complaint.id);
     const nextSet = new Set(upvotedIds);
     if (hasUpvoted) nextSet.delete(complaint.id);
@@ -798,8 +815,9 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
   };
 
   const handleSubmitFeedback = async (reopen) => {
-    if (!selectedComplaint) return;
+    if (feedbackSubmitting || !selectedComplaint) return;
     setModalNotice({ type: '', text: '' });
+    if (!requireOnline((msg) => setModalNotice({ type: 'error', text: msg }))) return;
 
     if (reopen && !feedbackComment.trim()) {
       setModalNotice({
@@ -852,6 +870,8 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
           student_rating: finalRating,
           student_feedback: finalComment,
         }));
+        setShowReopenBox(false);
+        setFeedbackComment('');
         setModalNotice({
           type: 'success',
           text: 'Complaint marked as Reopened and sent back for immediate attention.',
@@ -1407,27 +1427,7 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
       {/* PUBLIC CAMPUS FEED TAB */}
       {activeTab === 'public-feed' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-          <div
-            className="glass-card"
-            style={{
-              padding: '16px 20px',
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '12px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Shield size={20} style={{ color: 'var(--secondary)' }} />
-              <div style={{ fontSize: '0.84rem' }}>
-                <strong>Privacy Filter Active:</strong>{' '}
-                {isHosteller
-                  ? `You can view general campus complaints and ${hostelLabel} complaints.`
-                  : 'As a Day Scholar, you view general Campus, Classroom & Canteen complaints only.'}
-              </div>
-            </div>
-
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
             <div className="pill-group">
               <button
                 type="button"
@@ -1479,18 +1479,6 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
                 <option key={cat} value={cat}>{cat}</option>
               ))}
             </select>
-
-            <span
-              className="badge"
-              style={{
-                background: 'var(--accent-amber-soft)',
-                color: 'var(--accent-amber)',
-                padding: '7px 12px',
-                fontSize: '0.76rem',
-              }}
-            >
-              <Flame size={13} /> 5+ Likes = Auto Fast-Track High Priority
-            </span>
           </div>
 
           {visibleFeedComplaints.length === 0 ? (
@@ -1652,6 +1640,7 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
           onMarkAsRead={notificationState.markAsRead}
           onMarkAllAsRead={notificationState.markAllAsRead}
           onClearReadHistory={notificationState.clearReadHistory}
+          onDeleteNotifications={notificationState.deleteNotifications}
           onSelectComplaint={handleNotificationSelect}
         />
       )}
@@ -1794,13 +1783,79 @@ export default function StudentPortal({ profile, onProfileUpdate, onLogout, init
                 }}
               >
                 {feedbackMap[selectedComplaint.id] && !feedbackMap[selectedComplaint.id].reopened ? (
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--secondary)', marginBottom: '6px' }}>
-                      Your Resolution Feedback ({feedbackMap[selectedComplaint.id].rating}/5 Stars)
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--secondary)', marginBottom: '6px' }}>
+                        Your Resolution Feedback ({feedbackMap[selectedComplaint.id].rating}/5 Stars)
+                      </div>
+                      <p style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                        {feedbackMap[selectedComplaint.id].comment}
+                      </p>
                     </div>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>
-                      {feedbackMap[selectedComplaint.id].comment}
-                    </p>
+
+                    {!showReopenBox ? (
+                      <div>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          onClick={() => {
+                            setFeedbackComment('');
+                            setModalNotice({ type: '', text: '' });
+                            setShowReopenBox(true);
+                          }}
+                        >
+                          <RotateCcw size={14} />
+                          <span>Reopen Issue</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '8px', borderTop: '1px solid color-mix(in srgb, var(--border-color) 60%, transparent)' }}>
+                        <label className="label" style={{ marginBottom: 0 }}>Reason for Reopening</label>
+                        <textarea
+                          className="textarea"
+                          style={{ minHeight: '72px' }}
+                          placeholder="Explain why the issue has recurred or was not resolved..."
+                          value={feedbackComment}
+                          onChange={(e) => setFeedbackComment(e.target.value)}
+                        />
+                        {modalNotice.text && (
+                          <div
+                            style={{
+                              padding: '9px 12px',
+                              borderRadius: '8px',
+                              background: modalNotice.type === 'error' ? 'var(--accent-rose-soft)' : 'var(--bg-surface-solid)',
+                              color: modalNotice.type === 'error' ? 'var(--accent-rose)' : 'var(--secondary)',
+                              fontSize: '0.82rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {modalNotice.text}
+                          </div>
+                        )}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            disabled={feedbackSubmitting}
+                            onClick={() => handleSubmitFeedback(true)}
+                          >
+                            {feedbackSubmitting ? <Loader2 size={14} className="spin" /> : <RotateCcw size={14} />}
+                            <span>{feedbackSubmitting ? 'Reopening...' : 'Confirm Reopen Issue'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            disabled={feedbackSubmitting}
+                            onClick={() => {
+                              setShowReopenBox(false);
+                              setModalNotice({ type: '', text: '' });
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

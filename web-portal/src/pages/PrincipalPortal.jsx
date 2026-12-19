@@ -27,6 +27,8 @@ import {
   Sparkles,
   AlertCircle,
   Wrench,
+  Download,
+  PauseCircle,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -48,6 +50,7 @@ import PriorityBadge from '../components/PriorityBadge';
 import { EvidenceGrid } from '../components/MediaGallery';
 import ComplaintTimeline from '../components/ComplaintTimeline';
 import ComplaintComments from '../components/ComplaintComments';
+import ConfirmModal from '../components/ConfirmModal';
 import CalendarPage from './CalendarPage';
 import NotificationsPage from './NotificationsPage';
 import ProfilePage from './ProfilePage';
@@ -58,6 +61,12 @@ import { CATEGORIES } from '../utils/categorizer';
 import { formatDateTime, formatShortDate, formatComplaintId, sortByUrgencyAndLikes } from '../utils/uiHelpers';
 import { useNotifications } from '../hooks/useNotifications';
 import { useLanguage } from '../context/LanguageContext';
+import { useNetwork } from '../context/NetworkContext';
+
+function csvCell(val) {
+  const str = String(val ?? '').replace(/\r?\n|\r/g, ' ');
+  return `"${str.replace(/"/g, '""')}"`;
+}
 
 const CHART_COLORS = ['#1E3A8A', '#059669', '#D97706', '#E11D48', '#8B5CF6', '#06B6D4', '#F97316'];
 
@@ -120,6 +129,7 @@ function getMatchedWorkersForComplaint(category, workers, workloadMap) {
 export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) {
   const [activeTab, setActiveTab] = useState('overview');
   const { t } = useLanguage();
+  const { requireOnline } = useNetwork();
   const notificationState = useNotifications(profile);
 
   const [complaints, setComplaints] = useState([]);
@@ -128,7 +138,16 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
   const [feedbackMap, setFeedbackMap] = useState({});
   const [commentsMap, setCommentsMap] = useState({});
   const [portalFeedbackList, setPortalFeedbackList] = useState([]);
+  const [allTimeline, setAllTimeline] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [dashboardToast, setDashboardToast] = useState({ type: '', text: '' });
+
+  const showDashboardToast = (type, text) => {
+    setDashboardToast({ type, text });
+    setTimeout(() => {
+      setDashboardToast((prev) => (prev.text === text ? { type: '', text: '' } : prev));
+    }, 4500);
+  };
 
   // Filters
   const [statusFilter, setStatusFilter] = useState('All');
@@ -144,6 +163,7 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
   const [actionRemarks, setActionRemarks] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [quickAssignId, setQuickAssignId] = useState('');
+  const [confirmRejectOpen, setConfirmRejectOpen] = useState(false);
   const [modalMessage, setModalMessage] = useState({ type: '', text: '' });
 
   const fetchPrincipalData = useCallback(async () => {
@@ -156,6 +176,7 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
         { data: fData },
         { data: cmData },
         { data: pfData },
+        { data: tlData },
       ] = await Promise.all([
         supabase
           .from('complaints')
@@ -178,12 +199,17 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
           .from('portal_feedback')
           .select('*')
           .order('created_at', { ascending: false }),
+        supabase
+          .from('status_timeline')
+          .select('complaint_id, status, remarks, created_at, changer:profiles!changed_by(full_name, role)')
+          .order('created_at', { ascending: false }),
       ]);
 
       if (cErr) throw cErr;
       setComplaints(cData || []);
       setWorkers(wData || []);
       setPortalFeedbackList(pfData || []);
+      setAllTimeline(tlData || []);
 
       const mMap = {};
       (mData || []).forEach((m) => {
@@ -228,6 +254,9 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
       .on('postgres_changes', { event: '*', schema: 'public', table: 'portal_feedback' }, () => {
         fetchPrincipalData();
       })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'status_timeline' }, () => {
+        fetchPrincipalData();
+      })
       .subscribe();
 
     return () => {
@@ -240,6 +269,11 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
     const pendingApproval = complaints.filter((c) => c.status === 'Pending Approval' || c.status === 'Reopened').length;
     const verificationPending = complaints.filter((c) => c.status === 'Verification Pending').length;
     const resolved = complaints.filter((c) => c.status === 'Resolved').length;
+    const pending = complaints.filter((c) =>
+      ['Pending Approval', 'Approved', 'Assigned', 'Verification Pending'].includes(c.status)
+    ).length;
+    const inProgress = complaints.filter((c) => c.status === 'In Progress').length;
+    const reopened = complaints.filter((c) => c.status === 'Reopened').length;
 
     const ratings = Object.values(feedbackMap).filter((f) => typeof f.rating === 'number');
     const avgRating =
@@ -247,8 +281,78 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
         ? (ratings.reduce((sum, f) => sum + f.rating, 0) / ratings.length).toFixed(1)
         : '—';
 
-    return { total, pendingApproval, verificationPending, resolved, avgRating };
+    return { total, pendingApproval, verificationPending, resolved, pending, inProgress, reopened, avgRating };
   }, [complaints, feedbackMap]);
+
+  const holdRequestMap = useMemo(() => {
+    const map = {};
+    allTimeline.forEach((ev) => {
+      if (map[ev.complaint_id] !== undefined) return;
+      if ((ev.remarks || '').startsWith('[HOLD_REQUESTED]')) {
+        map[ev.complaint_id] = {
+          reason: (ev.remarks || '').replace(/^\[HOLD_REQUESTED\]\s*/i, ''),
+          createdAt: ev.created_at,
+        };
+      } else if (['Assigned', 'Verification Pending', 'Resolved', 'Rejected'].includes(ev.status) && ev.changer?.role === 'principal') {
+        map[ev.complaint_id] = null;
+      }
+    });
+    return map;
+  }, [allTimeline]);
+
+  const resolvedDateMap = useMemo(() => {
+    const map = {};
+    allTimeline.forEach((ev) => {
+      if (ev.status === 'Resolved' && !map[ev.complaint_id]) {
+        map[ev.complaint_id] = ev.created_at;
+      }
+    });
+    return map;
+  }, [allTimeline]);
+
+  const handleExportCsv = () => {
+    if (complaints.length === 0) {
+      showDashboardToast('error', 'No complaints available to export.');
+      return;
+    }
+    const headers = [
+      'ID',
+      'Title',
+      'Category',
+      'Priority',
+      'Status',
+      'Assigned Worker',
+      'Created Date',
+      'Resolved Date',
+    ];
+    const rows = complaints.map((c) => [
+      formatComplaintId(c.id),
+      c.title || '',
+      c.category || '',
+      c.priority || '',
+      c.status || '',
+      c.worker?.full_name || 'Unassigned',
+      formatDateTime(c.created_at),
+      c.status === 'Resolved' && resolvedDateMap[c.id]
+        ? formatDateTime(resolvedDateMap[c.id])
+        : '—',
+    ]);
+    const csvContent =
+      '\uFEFF' +
+      [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.setAttribute('download', `CampusPulse_Grievances_${dateStamp}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showDashboardToast('success', `Exported ${complaints.length} complaints to CSV report.`);
+  };
 
   const workerWorkloadMap = useMemo(() => {
     const map = {};
@@ -375,6 +479,7 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
 
   const openInspector = async (complaint) => {
     setSelectedComplaint(complaint);
+    setConfirmRejectOpen(false);
     setModalMessage({ type: '', text: '' });
     setActionRemarks('');
     if (complaint.assigned_worker_id) {
@@ -429,7 +534,14 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
     workerId = selectedWorkerId,
     isAutoAssign = false
   ) => {
-    if (!targetComplaint) return;
+    if (actionBusy || !targetComplaint) return;
+    if (!requireOnline((msg) => {
+      if (selectedComplaint?.id === targetComplaint.id) {
+        setModalMessage({ type: 'error', text: msg });
+      } else {
+        showDashboardToast('error', msg);
+      }
+    })) return;
     if (!workerId) {
       setModalMessage({ type: 'error', text: 'Please select a registered worker to assign this task.' });
       return;
@@ -483,13 +595,29 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
     }
   };
 
-  const handleRejectComplaint = async () => {
-    if (!selectedComplaint) return;
+  const requestRejectConfirmation = () => {
+    if (!selectedComplaint || actionBusy) return;
     if (!actionRemarks.trim()) {
       setModalMessage({ type: 'error', text: 'Please enter remarks explaining why this grievance is rejected.' });
       return;
     }
+    if (!requireOnline((msg) => setModalMessage({ type: 'error', text: msg }))) return;
+    setConfirmRejectOpen(true);
+  };
 
+  const handleRejectComplaint = async () => {
+    if (!selectedComplaint || actionBusy) return;
+    if (!actionRemarks.trim()) {
+      setConfirmRejectOpen(false);
+      setModalMessage({ type: 'error', text: 'Please enter remarks explaining why this grievance is rejected.' });
+      return;
+    }
+    if (!requireOnline((msg) => {
+      setConfirmRejectOpen(false);
+      setModalMessage({ type: 'error', text: msg });
+    })) return;
+
+    setConfirmRejectOpen(false);
     setActionBusy(true);
     setModalMessage({ type: '', text: '' });
     try {
@@ -523,7 +651,8 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
   };
 
   const handleVerifyResolution = async (approveResolution) => {
-    if (!selectedComplaint) return;
+    if (!selectedComplaint || actionBusy) return;
+    if (!requireOnline((msg) => setModalMessage({ type: 'error', text: msg }))) return;
     if (!approveResolution && !actionRemarks.trim()) {
       setModalMessage({ type: 'error', text: 'Provide rework instructions before sending back to the worker.' });
       return;
@@ -626,6 +755,62 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
       {/* OVERVIEW TAB */}
       {activeTab === 'overview' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          {dashboardToast.text && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: '12px',
+                background: dashboardToast.type === 'error' ? 'var(--accent-rose-soft)' : 'var(--secondary-soft)',
+                color: dashboardToast.type === 'error' ? 'var(--accent-rose)' : 'var(--secondary)',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+              }}
+            >
+              {dashboardToast.text}
+            </div>
+          )}
+
+          {/* Compact Summary Strip + Export CSV */}
+          <div
+            className="glass-card"
+            style={{
+              padding: '14px 18px',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+            }}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+              <span className="badge" style={{ background: 'var(--bg-muted)', color: 'var(--text-primary)' }}>
+                Total: {stats.total}
+              </span>
+              <span className="badge" style={{ background: 'var(--accent-amber-soft)', color: 'var(--accent-amber)' }}>
+                Pending: {stats.pending}
+              </span>
+              <span className="badge" style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }}>
+                In Progress: {stats.inProgress}
+              </span>
+              <span className="badge" style={{ background: 'var(--secondary-soft)', color: 'var(--secondary)' }}>
+                Resolved: {stats.resolved}
+              </span>
+              <span className="badge" style={{ background: 'var(--accent-rose-soft)', color: 'var(--accent-rose)' }}>
+                Reopened: {stats.reopened}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={handleExportCsv}
+              disabled={loading || complaints.length === 0}
+            >
+              <Download size={14} style={{ color: 'var(--primary)' }} />
+              <span>Export CSV Report</span>
+            </button>
+          </div>
+
           <div className="kpi-grid">
             <div className="glass-card kpi-card">
               <div>
@@ -893,8 +1078,22 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
                     style={{ padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '14px' }}
                   >
                     <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                        <StatusBadge status={c.status} />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                          <StatusBadge status={c.status} />
+                          {holdRequestMap[c.id] && (
+                            <span
+                              className="badge"
+                              style={{
+                                background: 'var(--accent-rose-soft)',
+                                color: 'var(--accent-rose)',
+                                border: '1px solid color-mix(in srgb, var(--accent-rose) 36%, transparent)',
+                              }}
+                            >
+                              <PauseCircle size={11} /> Reassignment / Hold Requested
+                            </span>
+                          )}
+                        </div>
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{formatShortDate(c.created_at)}</span>
                       </div>
 
@@ -995,6 +1194,62 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
       {/* ANALYTICS & REPORTS TAB */}
       {activeTab === 'analytics' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {dashboardToast.text && (
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: '12px',
+                background: dashboardToast.type === 'error' ? 'var(--accent-rose-soft)' : 'var(--secondary-soft)',
+                color: dashboardToast.type === 'error' ? 'var(--accent-rose)' : 'var(--secondary)',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+              }}
+            >
+              {dashboardToast.text}
+            </div>
+          )}
+
+          {/* Compact Summary Strip + Export CSV */}
+          <div
+            className="glass-card"
+            style={{
+              padding: '14px 18px',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+            }}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+              <span className="badge" style={{ background: 'var(--bg-muted)', color: 'var(--text-primary)' }}>
+                Total: {stats.total}
+              </span>
+              <span className="badge" style={{ background: 'var(--accent-amber-soft)', color: 'var(--accent-amber)' }}>
+                Pending: {stats.pending}
+              </span>
+              <span className="badge" style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }}>
+                In Progress: {stats.inProgress}
+              </span>
+              <span className="badge" style={{ background: 'var(--secondary-soft)', color: 'var(--secondary)' }}>
+                Resolved: {stats.resolved}
+              </span>
+              <span className="badge" style={{ background: 'var(--accent-rose-soft)', color: 'var(--accent-rose)' }}>
+                Reopened: {stats.reopened}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={handleExportCsv}
+              disabled={loading || complaints.length === 0}
+            >
+              <Download size={14} style={{ color: 'var(--primary)' }} />
+              <span>Export CSV Report</span>
+            </button>
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '20px' }}>
             <div className="glass-card" style={{ padding: '22px' }}>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700, marginBottom: '16px' }}>Grievances by Category</h3>
@@ -1107,6 +1362,7 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
           onMarkAsRead={notificationState.markAsRead}
           onMarkAllAsRead={notificationState.markAllAsRead}
           onClearReadHistory={notificationState.clearReadHistory}
+          onDeleteNotifications={notificationState.deleteNotifications}
           onSelectComplaint={handleNotificationSelect}
         />
       )}
@@ -1137,6 +1393,18 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
               <div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
                   <StatusBadge status={selectedComplaint.status} />
+                  {holdRequestMap[selectedComplaint.id] && (
+                    <span
+                      className="badge"
+                      style={{
+                        background: 'var(--accent-rose-soft)',
+                        color: 'var(--accent-rose)',
+                        border: '1px solid color-mix(in srgb, var(--accent-rose) 36%, transparent)',
+                      }}
+                    >
+                      <PauseCircle size={11} /> Reassignment / Hold Requested
+                    </span>
+                  )}
                   <PriorityBadge priority={selectedComplaint.priority} upvoteCount={selectedComplaint.upvote_count} />
                   <span className="badge" style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }}>
                     {selectedComplaint.category}
@@ -1166,7 +1434,24 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
 
             <EvidenceGrid mediaList={mediaMap[selectedComplaint.id]} />
 
-            {['Pending Approval', 'Approved', 'Reopened'].includes(selectedComplaint.status) && (() => {
+            {holdRequestMap[selectedComplaint.id] && (
+              <div
+                style={{
+                  marginTop: '14px',
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  background: 'var(--accent-rose-soft)',
+                  border: '1px solid color-mix(in srgb, var(--accent-rose) 35%, transparent)',
+                  color: 'var(--accent-rose)',
+                  fontSize: '0.83rem',
+                  fontWeight: 600,
+                }}
+              >
+                Reassignment / Hold Requested: {holdRequestMap[selectedComplaint.id].reason}
+              </div>
+            )}
+
+            {(['Pending Approval', 'Approved', 'Reopened'].includes(selectedComplaint.status) || Boolean(holdRequestMap[selectedComplaint.id])) && (() => {
               const matchInfo =
                 selectedMatchInfo ||
                 getMatchedWorkersForComplaint(selectedComplaint.category, workers, workerWorkloadMap);
@@ -1314,7 +1599,7 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
                       type="button"
                       className="btn btn-danger btn-sm"
                       disabled={actionBusy}
-                      onClick={handleRejectComplaint}
+                      onClick={requestRejectConfirmation}
                     >
                       <XCircle size={15} />
                       <span>{t('action.reject')}</span>
@@ -1487,6 +1772,18 @@ export default function PrincipalPortal({ profile, onProfileUpdate, onLogout }) 
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={confirmRejectOpen}
+        title="Reject This Grievance?"
+        message={`Reject "${selectedComplaint?.title || 'this grievance'}" (${selectedComplaint ? formatComplaintId(selectedComplaint.id) : ''}) with your entered remarks?`}
+        confirmLabel="Confirm Reject"
+        cancelLabel="Cancel"
+        tone="danger"
+        loading={actionBusy}
+        onConfirm={handleRejectComplaint}
+        onCancel={() => setConfirmRejectOpen(false)}
+      />
     </SidebarLayout>
   );
 }

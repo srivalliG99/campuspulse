@@ -15,11 +15,13 @@ import {
   Home,
   Building2,
   Loader2,
+  X,
 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import AppLogo from '../components/AppLogo';
 import PasswordInput from '../components/PasswordInput';
 import { useTheme } from '../context/ThemeContext';
+import { useNetwork } from '../context/NetworkContext';
 import { WORKER_DEPARTMENTS } from '../utils/categorizer';
 import { validateBatchAndGraduationYear } from '../utils/uiHelpers';
 
@@ -36,8 +38,9 @@ const ACADEMIC_BRANCHES = [
 
 export default function AuthPage({ recoveryMode = false, onRecoveryComplete }) {
   const { theme, cycleTheme } = useTheme();
+  const { requireOnline } = useNetwork();
 
-  const [mode, setMode] = useState(recoveryMode ? 'recovery' : 'login'); // 'login' | 'register' | 'forgot' | 'recovery'
+  const [mode, setMode] = useState(recoveryMode ? 'recovery' : 'login'); // 'login' | 'register' | 'recovery'
   const [role, setRole] = useState('student'); // 'student' | 'worker' | 'principal'
 
   // Form fields (all start blank)
@@ -57,6 +60,10 @@ export default function AuthPage({ recoveryMode = false, onRecoveryComplete }) {
   // Recovery / Reset fields
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [forgotModalOpen, setForgotModalOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+  const [resetFeedback, setResetFeedback] = useState({ type: '', text: '' });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -80,9 +87,18 @@ export default function AuthPage({ recoveryMode = false, onRecoveryComplete }) {
     setMessage('');
   };
 
+  const openForgotModal = () => {
+    clearFeedback();
+    setResetEmail(email.trim());
+    setResetFeedback({ type: '', text: '' });
+    setForgotModalOpen(true);
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (loading) return;
     clearFeedback();
+    if (!requireOnline(setError)) return;
     setLoading(true);
     try {
       const { error: signInErr } = await supabase.auth.signInWithPassword({
@@ -99,7 +115,9 @@ export default function AuthPage({ recoveryMode = false, onRecoveryComplete }) {
 
   const handleRegister = async (e) => {
     e.preventDefault();
+    if (loading) return;
     clearFeedback();
+    if (!requireOnline(setError)) return;
 
     const missingCommon =
       !fullName.trim() ||
@@ -191,30 +209,35 @@ export default function AuthPage({ recoveryMode = false, onRecoveryComplete }) {
 
   const handleForgotPassword = async (e) => {
     e.preventDefault();
-    clearFeedback();
-    if (!email.trim()) {
-      setError('Enter your registered email address.');
+    if (resetSubmitting) return;
+    setResetFeedback({ type: '', text: '' });
+    if (!requireOnline((msg) => setResetFeedback({ type: 'error', text: msg }))) return;
+    if (!resetEmail.trim()) {
+      setResetFeedback({ type: 'error', text: 'Enter your registered email address.' });
       return;
     }
-    setLoading(true);
+    setResetSubmitting(true);
     try {
-      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      const { error: resetErr } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
         redirectTo: window.location.origin,
       });
       if (resetErr) throw resetErr;
-      setMessage(
-        'Password recovery link sent! Please check your email and open the recovery link in this same browser to set your new password.'
-      );
+      setResetFeedback({
+        type: 'success',
+        text: 'Password reset link sent! Check your email and open the link in this same browser to set a new password.',
+      });
     } catch (err) {
-      setError(err.message || 'Could not send reset email.');
+      setResetFeedback({ type: 'error', text: err.message || 'Could not send reset email.' });
     } finally {
-      setLoading(false);
+      setResetSubmitting(false);
     }
   };
 
   const handlePasswordRecoveryUpdate = async (e) => {
     e.preventDefault();
+    if (loading) return;
     clearFeedback();
+    if (!requireOnline(setError)) return;
     if (newPassword.length < 6) {
       setError('New password must be at least 6 characters.');
       return;
@@ -502,10 +525,7 @@ export default function AuthPage({ recoveryMode = false, onRecoveryComplete }) {
                     <label className="label" style={{ marginBottom: 0 }}>Password</label>
                     <button
                       type="button"
-                      onClick={() => {
-                        setMode('forgot');
-                        clearFeedback();
-                      }}
+                      onClick={openForgotModal}
                       style={{
                         background: 'none',
                         border: 'none',
@@ -822,47 +842,6 @@ export default function AuthPage({ recoveryMode = false, onRecoveryComplete }) {
               </form>
             )}
 
-            {/* FORGOT PASSWORD VIEW */}
-            {activeMode === 'forgot' && (
-              <form onSubmit={handleForgotPassword} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ alignSelf: 'flex-start', paddingLeft: 0 }}
-                  onClick={() => {
-                    setMode('login');
-                    clearFeedback();
-                  }}
-                >
-                  <ArrowLeft size={16} /> Back to Sign In
-                </button>
-
-                <div>
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: 700 }}>Reset your password</h3>
-                  <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                    Enter your registered email and we will send a recovery link. Open the link in this same browser to set a new password.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="label">Registered Email Address</label>
-                  <input
-                    type="email"
-                    className="input"
-                    placeholder=""
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '12px' }} disabled={loading}>
-                  {loading && <Loader2 size={17} className="spin" />}
-                  <span>{loading ? 'Sending Link...' : 'Send Reset Link'}</span>
-                </button>
-              </form>
-            )}
-
             {/* PASSWORD RECOVERY (SET NEW PASSWORD) VIEW */}
             {activeMode === 'recovery' && (
               <form onSubmit={handlePasswordRecoveryUpdate} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -910,6 +889,116 @@ export default function AuthPage({ recoveryMode = false, onRecoveryComplete }) {
           </div>
         </div>
       </div>
+
+      {/* Forgot Password Modal */}
+      {forgotModalOpen && (
+        <div className="modal-backdrop" onClick={() => !resetSubmitting && setForgotModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div
+                  className="kpi-icon-box"
+                  style={{ background: 'var(--primary-soft)', color: 'var(--primary)', width: '40px', height: '40px' }}
+                >
+                  <KeyRound size={19} />
+                </div>
+                <div>
+                  <h3 style={{ fontSize: '1.1rem', fontWeight: 800 }}>Forgot Password?</h3>
+                  <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    Reset your CampusPulse account password
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={resetSubmitting}
+                onClick={() => setForgotModalOpen(false)}
+                aria-label="Close modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: '14px' }}>
+              Enter your registered email address below. We will send a secure recovery link that you can open in this same browser.
+            </p>
+
+            <form onSubmit={handleForgotPassword} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div>
+                <label className="label">Registered Email Address</label>
+                <div style={{ position: 'relative' }}>
+                  <Mail
+                    size={16}
+                    style={{
+                      position: 'absolute',
+                      left: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'var(--text-muted)',
+                    }}
+                  />
+                  <input
+                    type="email"
+                    className="input"
+                    style={{ paddingLeft: '36px' }}
+                    placeholder="Enter your email address"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    disabled={resetSubmitting}
+                    required
+                    autoFocus
+                  />
+                </div>
+              </div>
+
+              {resetFeedback.text && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '8px',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    background:
+                      resetFeedback.type === 'error' ? 'var(--accent-rose-soft)' : 'var(--secondary-soft)',
+                    color: resetFeedback.type === 'error' ? 'var(--accent-rose)' : 'var(--secondary)',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {resetFeedback.type === 'error' ? (
+                    <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  ) : (
+                    <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  )}
+                  <span>{resetFeedback.text}</span>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={resetSubmitting}
+                  onClick={() => setForgotModalOpen(false)}
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm"
+                  disabled={resetSubmitting}
+                >
+                  {resetSubmitting ? <Loader2 size={14} className="spin" /> : <Mail size={14} />}
+                  <span>{resetSubmitting ? 'Sending...' : 'Send Reset Link'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
+import { NetworkProvider } from './context/NetworkContext';
 import AuthPage from './pages/AuthPage';
 import StudentPortal from './pages/StudentPortal';
 import PrincipalPortal from './pages/PrincipalPortal';
@@ -362,10 +363,12 @@ function AppRouter() {
 
 export default function App() {
   return (
-    <LanguageProvider>
-      <ThemeProvider>
-        <AppRouter />
-      </ThemeProvider>
-    </LanguageProvider>
+    <NetworkProvider>
+      <LanguageProvider>
+        <ThemeProvider>
+          <AppRouter />
+        </ThemeProvider>
+      </LanguageProvider>
+    </NetworkProvider>
   );
 }
