@@ -6,10 +6,11 @@ from urllib.parse import urlparse
 
 import requests
 from selenium import webdriver
-from selenium.common.exceptions import TimeoutException, UnexpectedAlertPresentException
+from selenium.common.exceptions import UnexpectedAlertPresentException
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
@@ -79,8 +80,11 @@ def click_button_by_text(driver, text):
 
 def run_functionality_tests(driver, base_url):
     results = []
+    func_counter = [1]
 
-    def record(test_id, name, module, steps, expected, fn):
+    def record(name, module, steps, expected, fn):
+        test_id = f"FUNC-{func_counter[0]:03d}"
+        func_counter[0] += 1
         start = time.perf_counter()
         screenshot = ""
         try:
@@ -88,7 +92,7 @@ def run_functionality_tests(driver, base_url):
             status = "PASS"
         except Exception as exc:
             status = "FAIL"
-            actual = str(exc).splitlines()[0][:240]
+            actual = (str(exc).splitlines() or [repr(exc)])[0][:240]
             screenshot = safe_screenshot(driver, test_id)
         duration = round(time.perf_counter() - start, 2)
         results.append(
@@ -105,329 +109,482 @@ def run_functionality_tests(driver, base_url):
             }
         )
 
-    # FUNC-01: Page Load, Title & Root Mount
-    def func_01():
-        reset_to_auth(driver, base_url)
-        title = driver.title
-        assert "CampusPulse" in title, f"Unexpected page title: {title}"
-        favicon = driver.find_element(By.CSS_SELECTOR, "link[rel='icon']").get_attribute("href")
-        assert "favicon.svg" in (favicon or ""), f"Missing favicon.svg: {favicon}"
-        return f"Title='{title}', favicon loaded"
+    # ---- Group 1: Shell, Branding & Metadata (5 cases) ----
+    reset_to_auth(driver, base_url)
+    record("Page Document Title Verification", "App Shell", "Inspect document.title", "Contains CampusPulse", lambda: (
+        assert_expr("CampusPulse" in driver.title, f"Title='{driver.title}'"),
+        f"Title='{driver.title}'"
+    )[1])
+    record("SVG Favicon Link Presence", "App Shell", "Locate link[rel='icon']", "Points to favicon.svg", lambda: (
+        assert_expr("favicon.svg" in (driver.find_element(By.CSS_SELECTOR, "link[rel='icon']").get_attribute("href") or ""), "Missing favicon"),
+        "favicon.svg linked"
+    )[1])
+    record("React Root Mount Check", "App Shell", "Verify #root innerHTML length > 0", "Non-empty DOM", lambda: (
+        assert_expr(len(driver.find_element(By.ID, "root").get_attribute("innerHTML")) > 200, "Empty root"),
+        "#root rendered cleanly"
+    )[1])
+    record("Brand Name & Hero Feature Cards", "AuthPage", "Verify hero copy on Auth screen", "Smart Categorization & Proof visible", lambda: (
+        assert_expr(all(k in driver.find_element(By.TAG_NAME, "body").text for k in ["CampusPulse", "Smart Categorization", "Before & After Proof"]), "Missing hero copy"),
+        "Hero brand & feature cards visible"
+    )[1])
+    record("Privacy & Realtime Footer Notice", "AuthPage", "Verify privacy banner in left hero", "Banner present", lambda: (
+        assert_expr("Hostel & Campus Privacy Enforced" in driver.find_element(By.TAG_NAME, "body").text, "Missing privacy footer"),
+        "Privacy footer visible"
+    )[1])
 
-    record(
-        "FUNC-01",
-        "Initial Page Load, Title & Favicon Verification",
-        "App Shell",
-        "Open target URL and inspect document.title, favicon, and #root mount",
-        "Title contains 'CampusPulse', SVG favicon linked, React #root populated",
-        func_01,
-    )
-
-    # FUNC-02: Brand Logo & Hero Panel
-    def func_02():
-        reset_to_auth(driver, base_url)
-        body_text = driver.find_element(By.TAG_NAME, "body").text
-        for expected_phrase in ["CampusPulse", "Smart Categorization", "Before & After Proof", "Sign In to Portal"]:
-            assert expected_phrase in body_text, f"Missing '{expected_phrase}' on Auth screen"
-        return "Logo, hero cards, and Sign In form rendered cleanly"
-
-    record(
-        "FUNC-02",
-        "Branding & Auth Hero Features Visibility",
-        "AuthPage",
-        "Inspect Auth hero panel and login CTA",
-        "CampusPulse brand, hero feature highlights, and login button visible",
-        func_02,
-    )
-
-    # FUNC-03: Theme Switcher Cycling & localStorage Persistence
-    def func_03():
-        reset_to_auth(driver, base_url)
-        seen_names = []
-        for _ in range(4):
-            theme_btn = WebDriverWait(driver, 10).until(
-                EC.element_to_be_clickable((By.CSS_SELECTOR, "button.btn.btn-outline.btn-sm"))
+    # ---- Group 2: Theme Switcher Across All 9 Themes & Persistence (8 cases) ----
+    theme_checks = [
+        ("Theme Cycle 1: Royal Indigo -> Teal & Coral", "teal-coral"),
+        ("Theme Cycle 2: Teal & Coral -> Plum & Gold", "plum-gold"),
+        ("Theme Cycle 3: Plum & Gold -> Emerald Mint", "emerald-mint"),
+        ("Theme Cycle 4: Emerald Mint -> Sunset Amber", "sunset-amber"),
+        ("Theme Cycle 5: Sunset Amber -> Midnight", "midnight"),
+        ("Theme Cycle 6: Midnight -> Frosted", "frosted"),
+        ("Theme Cycle 7: Frosted -> Aqua", "aqua"),
+        ("Theme Cycle 8: Aqua -> Obsidian & Reload Persistence", "obsidian"),
+    ]
+    for label, expected_theme_id in theme_checks:
+        def check_theme(tid=expected_theme_id):
+            btn = WebDriverWait(driver, 8).until(EC.element_to_be_clickable((By.CSS_SELECTOR, "button.btn.btn-outline.btn-sm")))
+            btn.click()
+            WebDriverWait(driver, 5).until(
+                lambda d: d.execute_script("return window.localStorage.getItem('campuspulse_theme');") == tid
             )
-            seen_names.append(theme_btn.text.strip())
-            theme_btn.click()
-            time.sleep(0.2)
-        unique_themes = set(seen_names)
-        assert len(unique_themes) == 4, f"Expected 4 distinct themes, got: {seen_names}"
-        stored = driver.execute_script("return window.localStorage.getItem('campuspulse_theme');")
-        assert stored, "Expected campuspulse_theme to be persisted in localStorage"
-        return f"Cycled themes: {', '.join(seen_names)} (saved='{stored}')"
+            primary_val = driver.execute_script("return getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();")
+            assert len(primary_val) > 0
+            if tid == "obsidian":
+                driver.refresh()
+                wait_for_app_ready(driver)
+                persisted = driver.execute_script("return window.localStorage.getItem('campuspulse_theme');")
+                assert persisted == "obsidian", f"Lost theme on refresh: {persisted}"
+            return f"Theme='{tid}', --primary='{primary_val}'"
 
-    record(
-        "FUNC-03",
-        "4-Theme Switcher Cycling & Persistence",
-        "ThemeContext / AuthPage",
-        "Click theme switcher button 4 times and inspect localStorage",
-        "Cycles through 4 distinct themes and saves active theme ID",
-        func_03,
-    )
+        record(label, "ThemeContext", "Click header theme button and inspect CSS/localStorage", f"Saves '{expected_theme_id}'", check_theme)
 
-    # FUNC-04: Password Show/Hide Toggle
-    def func_04():
-        reset_to_auth(driver, base_url)
-        pw_input = driver.find_element(By.CSS_SELECTOR, "input[autocomplete='current-password']")
-        assert pw_input.get_attribute("type") == "password"
-        toggle_btn = driver.find_element(By.CSS_SELECTOR, "button[aria-label='Show password']")
-        toggle_btn.click()
-        assert pw_input.get_attribute("type") == "text", "Password input did not switch to text"
-        hide_btn = driver.find_element(By.CSS_SELECTOR, "button[aria-label='Hide password']")
-        hide_btn.click()
-        assert pw_input.get_attribute("type") == "password", "Password input did not switch back to password"
-        return "Password input toggles cleanly between password and text"
+    # ---- Group 3: Sign In Form, Eye Toggle & Forgot Password Modal (10 cases) ----
+    reset_to_auth(driver, base_url)
+    record("Sign In Tab Active by Default", "AuthPage", "Verify 'Welcome back' heading visible", "Login mode active", lambda: (
+        assert_expr("Welcome back" in driver.find_element(By.TAG_NAME, "body").text, "Missing Welcome back"),
+        "Login view active"
+    )[1])
+    record("Login Email Input Attributes", "AuthPage", "Inspect email input type & required", "type=email, required=true", lambda: (
+        assert_expr(driver.find_element(By.CSS_SELECTOR, "input[type='email']").get_attribute("required") is not None, "Missing required"),
+        "Email input validated"
+    )[1])
+    record("Login Empty Email Native Validity", "AuthPage", "Check checkValidity() when email empty", "valueMissing=true", lambda: (
+        assert_expr(driver.execute_script("return document.querySelector(\"input[type='email']\").validity.valueMissing;") is True, "Expected valueMissing"),
+        "Empty email rejected by HTML5 validity"
+    )[1])
+    record("Login Malformed Email Validity", "AuthPage", "Type 'not-an-email' and inspect validity", "typeMismatch=true", lambda: _check_malformed_email(driver))
+    record("Login Password Masked by Default", "PasswordInput", "Inspect password input type", "type='password'", lambda: (
+        assert_expr(driver.find_element(By.CSS_SELECTOR, "input[autocomplete='current-password']").get_attribute("type") == "password", "Not masked"),
+        "Masked as type='password'"
+    )[1])
+    record("Password Eye Toggle Reveals Text", "PasswordInput", "Click Show password button", "type='text' and aria-label='Hide password'", lambda: _toggle_pw(driver, "Show password", "text", "Hide password"))
+    record("Password Eye Toggle Re-Masks Password", "PasswordInput", "Click Hide password button", "type='password' and aria-label='Show password'", lambda: _toggle_pw(driver, "Hide password", "password", "Show password"))
+    record("Forgot Password Modal Opens", "AuthPage", "Click 'Forgot Password?' link", "Modal displays heading & email field", lambda: _open_forgot_modal(driver))
+    record("Forgot Password Modal Accepts & Validates Email", "AuthPage", "Enter email inside Forgot Password modal", "Accepts email cleanly", lambda: _type_forgot_email(driver))
+    record("Forgot Password Modal Dismisses Cleanly", "AuthPage", "Click Close button on Forgot Password modal", "Modal removed from DOM", lambda: _close_forgot_modal(driver))
 
-    record(
-        "FUNC-04",
-        "Password Show/Hide Eye Icon Toggle",
-        "PasswordInput",
-        "Toggle eye button on Login password field",
-        "Input type alternates between 'password' and 'text' with accessible aria-label",
-        func_04,
-    )
+    # Test Invalid Login feedback
+    record("Invalid Login Rejection & Safe Error Message", "AuthPage", "Submit invalid credentials", "Remains on AuthPage with error alert", lambda: _invalid_login(driver, base_url))
 
-    # FUNC-05: Role Category Tabs Switching
-    def func_05():
-        reset_to_auth(driver, base_url)
-        click_button_by_text(driver, "Register by Category")
-        WebDriverWait(driver, 10).until(
-            EC.presence_of_element_located((By.XPATH, "//h3[contains(., 'Create Account')]"))
+    # ---- Group 4: Register by Category Tabs, Labels & Dropdown Options (12 cases) ----
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    WebDriverWait(driver, 8).until(EC.presence_of_element_located((By.XPATH, "//h3[contains(., 'Create Account')]")))
+
+    record("Register Student Role Card Selected Initially", "AuthPage", "Inspect Student signup fields", "Register Number, Batch, Grad Year present", lambda: (
+        assert_expr(all(lbl in driver.find_element(By.TAG_NAME, "form").text for lbl in ["Register Number", "Gender", "Residence Type", "Batch", "Graduation Year"]), "Missing student fields"),
+        "Student fields visible"
+    )[1])
+    record("Student Labels Contain Zero '(optional)' Markers", "AuthPage", "Inspect Student form labels", "No '(optional)' text", lambda: (
+        assert_expr("(optional)" not in driver.find_element(By.TAG_NAME, "form").text.lower(), "Found optional label"),
+        "Zero optional markers on Student form"
+    )[1])
+    record("Student Inputs Have Zero Sample Placeholders", "AuthPage", "Check placeholder attributes on Student inputs", "No 'e.g.' or dummy placeholders", lambda: _check_no_sample_placeholders(driver))
+    record("Student Gender Dropdown Contains Male & Female", "AuthPage", "Inspect Gender select options", "Female & Male present", lambda: _check_select_options(driver, 0, ["Female", "Male"]))
+
+    for branch in ["CSE (Cybersecurity)", "CSE", "ECE", "EEE", "MECH", "IT", "AI & DS", "CIVIL"]:
+        record(f"Student Branch Dropdown Includes {branch}", "AuthPage", f"Verify '{branch}' option in Department dropdown", f"Option '{branch}' selectable", lambda b=branch: _check_select_options(driver, 1, [b]))
+
+    record("Student Residence Toggle Hosteller & Day Scholar", "AuthPage", "Click Hosteller then Day Scholar buttons", "Both buttons clickable", lambda: _toggle_residence(driver))
+    record("Worker Role Tab Fields & Zero Optional Labels", "AuthPage", "Click Worker role card", "Specialization / Department & Mobile Number shown", lambda: _check_worker_tab(driver))
+    for dept in ["Plumbing", "Electrical", "Canteen", "Carpentry", "IT & Network", "General Maintenance"]:
+        record(f"Worker Specialization Includes {dept}", "AuthPage", f"Verify '{dept}' option in Worker dropdown", f"'{dept}' selectable", lambda d=dept: _check_select_options(driver, 0, [d]))
+    record("Principal Role Tab Fields & Admin Code Eye Toggle", "AuthPage", "Click Principal role card & toggle Admin Code eye icon", "Admin Code input toggles type", lambda: _check_principal_tab(driver))
+
+    # ---- Group 5: Student Registration Validation Matrix (16 cases) ----
+    # Batch numeric stripping & maxLength tests
+    record("Batch Input Strips Letters & Hyphens", "AuthPage", "Type '2023-2027' into Batch", "Sanitized to '2023'", lambda: _test_batch_sanitization(driver, base_url, "2023-2027", "2023"))
+    record("Graduation Year Input Strips Non-Digits", "AuthPage", "Type 'ab2027xy' into Grad Year", "Sanitized to '2027'", lambda: _test_grad_sanitization(driver, base_url, "ab2027xy", "2027"))
+
+    invalid_year_pairs = [
+        ("2027", "2023", "Grad year earlier than Batch"),
+        ("2023", "2023", "Grad year equal to Batch"),
+        ("1999", "2024", "Batch below 2000"),
+        ("2023", "202", "3-digit Grad Year"),
+    ]
+    for b_val, g_val, desc in invalid_year_pairs:
+        record(
+            f"Student Year Validation Rejects ({b_val}, {g_val})",
+            "AuthPage",
+            f"Submit Student form with Batch={b_val}, Grad={g_val} ({desc})",
+            "Displays 4-digit year validation error",
+            lambda bv=b_val, gv=g_val: _submit_student_years(driver, base_url, bv, gv),
         )
-        # Student tab default
-        body_student = driver.find_element(By.TAG_NAME, "form").text
-        assert "Register Number" in body_student and "Residence Type" in body_student and "Batch" in body_student
 
-        # Switch to Worker
-        click_button_by_text(driver, "Worker")
-        WebDriverWait(driver, 5).until(
-            lambda d: "Specialization / Department" in d.find_element(By.TAG_NAME, "form").text
-        )
+    # Required field HTML5 check + password < 6 chars
+    for missing_desc, setup_fn in [
+        ("Empty Full Name Blocked", lambda f: f.find_elements(By.CSS_SELECTOR, "input[type='text']")[0].clear()),
+        ("Empty Register Number Blocked", lambda f: f.find_elements(By.CSS_SELECTOR, "input[type='text']")[1].clear()),
+        ("Unselected Gender Blocked", lambda f: Select(f.find_elements(By.TAG_NAME, "select")[0]).select_by_value("")),
+        ("Unselected Branch Blocked", lambda f: Select(f.find_elements(By.TAG_NAME, "select")[1]).select_by_value("")),
+        ("Empty Mobile Number Blocked", lambda f: f.find_element(By.CSS_SELECTOR, "input[type='tel']").clear()),
+    ]:
+        record(f"Student Required Field Check: {missing_desc}", "AuthPage", f"Verify form.checkValidity() is false when {missing_desc}", "Native required check blocks submit", lambda s=setup_fn: _check_student_required(driver, base_url, s))
 
-        # Switch to Principal
-        click_button_by_text(driver, "Principal")
-        WebDriverWait(driver, 5).until(
-            lambda d: "Principal Secret Admin Code" in d.find_element(By.TAG_NAME, "form").text
-        )
-        return "All 3 role category tabs render dedicated signup fields cleanly"
+    record("Student Password < 6 Chars Validation", "AuthPage", "Submit Student registration with 4-char password", "Displays 'Password must be at least 6 characters long.'", lambda: _check_short_password(driver, base_url, "student"))
 
-    record(
-        "FUNC-05",
-        "Register by Category Role Tabs (Student / Worker / Principal)",
-        "AuthPage",
-        "Open Register tab and toggle Student, Worker, and Principal role cards",
-        "Each role displays its respective mandatory registration fields",
-        func_05,
-    )
+    # ---- Group 6: Worker & Principal Registration Validation + Tab Clearing (6 cases) ----
+    record("Worker Password < 6 Chars Validation", "AuthPage", "Submit Worker registration with 3-char password", "Displays password length error", lambda: _check_short_password(driver, base_url, "worker"))
+    record("Principal Invalid Secret Code Rejection", "AuthPage", "Submit Principal registration with 'BADCODE'", "Displays 'Invalid Principal Secret Admin Code'", lambda: _check_principal_bad_code(driver, base_url, "BADCODE"))
+    record("Principal Password < 6 Chars Validation", "AuthPage", "Submit Principal registration with 4-char password", "Displays password length error", lambda: _check_short_password(driver, base_url, "principal"))
+    record("Switching Role Cards Clears Previous Error Alert", "AuthPage", "Trigger Principal error then click Student card", "Error banner dismissed cleanly", lambda: _check_tab_clears_error(driver))
+    record("Switching Sign In / Register Clears Previous Alert", "AuthPage", "Trigger error on Register then switch to Sign In", "Error banner dismissed cleanly", lambda: _check_mode_clears_error(driver, base_url))
+    record("Worker Specialization Required Check", "AuthPage", "Leave Worker specialization blank and checkValidity()", "checkValidity() returns false", lambda: _check_worker_required(driver, base_url))
 
-    # FUNC-06: Student Form Validation, Clean Labels, and Batch/Grad Year Rule
-    def func_06():
-        reset_to_auth(driver, base_url)
-        click_button_by_text(driver, "Register by Category")
-        form = WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.TAG_NAME, "form")))
-        assert "(optional)" not in form.text.lower(), "Found unexpected '(optional)' label"
+    # ---- Group 7: Deep-Link, Recovery Mode & Network Banner (6 cases) ----
+    for idx, sample_uuid in enumerate(["aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb", "99999999-aaaa-bbbb-cccc-000000000001"], start=1):
+        record(f"Deep-Link Persistence Case #{idx}", "AppRouter", f"Open /?complaint={sample_uuid}", "Persists ID in sessionStorage", lambda u=sample_uuid: _check_deeplink(driver, base_url, u))
 
-        # Fill all student fields with invalid year ordering (Batch 2027, Grad 2023)
-        text_inputs = form.find_elements(By.CSS_SELECTOR, "input[type='text']")
-        # Order in Student form: [0]=Full Name, [1]=Register Number, [2]=Batch, [3]=Graduation Year
-        text_inputs[0].send_keys("Test Student")
-        text_inputs[1].send_keys("2023CSE001")
-        text_inputs[2].send_keys("2023-2027")  # Should sanitize to '2023', let's check then overwrite with 2027
-        sanitized_batch = text_inputs[2].get_attribute("value")
-        assert sanitized_batch == "2023", f"Expected numeric sanitization to '2023', got '{sanitized_batch}'"
-        text_inputs[2].clear()
-        text_inputs[2].send_keys("2027")
-        text_inputs[3].send_keys("2023")
+    record("Offline Event Triggers Network Banner", "NetworkContext", "Dispatch browser 'offline' event", "Shows offline warning banner", lambda: _check_offline_banner(driver, base_url))
+    record("Online Event Triggers Reconnected Toast", "NetworkContext", "Dispatch 'offline' then 'online' event", "Shows 'Back online' banner", lambda: _check_online_banner(driver, base_url))
+    record("Recovery Mode Short Password Validation", "AuthPage Recovery", "Open /?type=recovery and enter 3-char password", "Displays >= 6 characters error", lambda: _check_recovery_validation(driver, base_url, "123", "123", "at least 6 characters"))
+    record("Recovery Mode Mismatched Password Validation", "AuthPage Recovery", "Open /?type=recovery and enter mismatching passwords", "Displays 'Passwords do not match.'", lambda: _check_recovery_validation(driver, base_url, "ValidPass123", "OtherPass123", "do not match"))
 
-        selects = form.find_elements(By.TAG_NAME, "select")
-        Select(selects[0]).select_by_value("Female")
-        Select(selects[1]).select_by_value("CSE")
+    # ---- Group 8: Responsive Viewports & Runtime Console Audit (6 cases) ----
+    reset_to_auth(driver, base_url)
+    for w, h, label in [(1920, 1080, "Full HD"), (1440, 900, "Laptop"), (1024, 768, "Small Desktop"), (768, 1024, "Tablet"), (390, 844, "Mobile")]:
+        record(f"Responsive Layout No Overflow ({w}x{h} {label})", "Responsive CSS", f"Resize window to {w}x{h}", "scrollWidth <= clientWidth + 2", lambda vw=w, vh=h: _check_viewport(driver, vw, vh))
 
-        click_button_by_text(driver, "Hosteller")
-        form.find_element(By.CSS_SELECTOR, "input[type='tel']").send_keys("9876543210")
-        form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("student.test@campus.edu")
-        form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys("Password123")
+    driver.set_window_size(1440, 900)
+    record("Zero Uncaught Fatal JS Runtime Errors", "Browser Console", "Inspect SEVERE browser logs after suite", "0 fatal JS uncaught exceptions", lambda: _check_console_logs(driver))
 
-        form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
-        err_el = WebDriverWait(driver, 8).until(
-            EC.presence_of_element_located((By.XPATH, "//span[contains(., '4-digit joining year')]"))
-        )
-        return f"Validation triggered: '{err_el.text}'"
-
-    record(
-        "FUNC-06",
-        "Student Registration Numeric Sanitization & Batch/Year Validation",
-        "AuthPage",
-        "Verify no '(optional)' labels, test numeric filtering on Batch, and submit Grad Year <= Batch",
-        "Batch strips non-digits and displays clear 4-digit year ordering error",
-        func_06,
-    )
-
-    # FUNC-07: Principal Secret Admin Code Validation
-    def func_07():
-        reset_to_auth(driver, base_url)
-        click_button_by_text(driver, "Register by Category")
-        click_button_by_text(driver, "Principal")
-        form = WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.TAG_NAME, "form")))
-        form.find_element(By.CSS_SELECTOR, "input[type='text']").send_keys("Dr Principal Test")
-        form.find_element(By.CSS_SELECTOR, "input[type='tel']").send_keys("9876500000")
-        form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("principal.test@campus.edu")
-        pw_fields = form.find_elements(By.CSS_SELECTOR, "input[type='password']")
-        pw_fields[0].send_keys("WRONG_CODE")  # Admin code
-        pw_fields[1].send_keys("SecurePass123")  # Password
-
-        form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
-        err_el = WebDriverWait(driver, 8).until(
-            EC.presence_of_element_located((By.XPATH, "//span[contains(., 'Invalid Principal Secret Admin Code')]"))
-        )
-        return f"Rejected invalid admin code: '{err_el.text}'"
-
-    record(
-        "FUNC-07",
-        "Principal Secret Admin Code Frontend Enforcement",
-        "AuthPage",
-        "Submit Principal registration with wrong admin code 'WRONG_CODE'",
-        "Blocks signup with 'Invalid Principal Secret Admin Code. Enter PRINCIPAL2026.'",
-        func_07,
-    )
-
-    # FUNC-08: Forgot Password Modal Workflow
-    def func_08():
-        reset_to_auth(driver, base_url)
-        click_button_by_text(driver, "Forgot Password?")
-        modal_heading = WebDriverWait(driver, 8).until(
-            EC.presence_of_element_located((By.XPATH, "//h3[contains(., 'Forgot Password?')]"))
-        )
-        assert modal_heading.is_displayed()
-        email_modal = driver.find_element(By.CSS_SELECTOR, ".modal-card input[type='email']")
-        email_modal.send_keys("student@campus.edu")
-        close_btn = driver.find_element(By.CSS_SELECTOR, ".modal-card button[aria-label='Close modal']")
-        close_btn.click()
-        WebDriverWait(driver, 5).until(
-            EC.invisibility_of_element_located((By.CSS_SELECTOR, ".modal-card"))
-        )
-        return "Forgot Password modal opens, accepts email, and closes cleanly"
-
-    record(
-        "FUNC-08",
-        "Forgot Password Link & Modal Interaction",
-        "AuthPage",
-        "Click 'Forgot Password?', type email in modal input, and dismiss modal",
-        "Modal opens and closes smoothly without page reload",
-        func_08,
-    )
-
-    # FUNC-09: Login Invalid Credentials Handling
-    def func_09():
-        reset_to_auth(driver, base_url)
-        form = driver.find_element(By.TAG_NAME, "form")
-        form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("nonexistent.ci@campuspulse.edu")
-        form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys("WrongPass!999")
-        form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
-
-        err_box = WebDriverWait(driver, 15).until(
-            EC.presence_of_element_located((By.XPATH, "//div[contains(@style, 'accent-rose-soft')]//span"))
-        )
-        assert len(err_box.text.strip()) > 0
-        # Ensure still on AuthPage
-        assert len(driver.find_elements(By.XPATH, "//button[contains(., 'Sign In to Portal')]")) > 0
-        return f"Handled invalid sign-in gracefully: '{err_box.text.strip()[:90]}'"
-
-    record(
-        "FUNC-09",
-        "Invalid Login Rejection & Safe Error Feedback",
-        "AuthPage / Supabase Auth",
-        "Submit invalid credentials and observe UI state",
-        "Remains on Sign In page and renders visible error message",
-        func_09,
-    )
-
-    # FUNC-10: Deep-Link Complaint Persistence
-    def func_10():
-        test_uuid = "11111111-2222-3333-4444-555555555555"
-        driver.get(f"{base_url}/?complaint={test_uuid}")
-        wait_for_app_ready(driver)
-        stored = driver.execute_script("return window.sessionStorage.getItem('campuspulse_pending_complaint');")
-        assert stored == test_uuid, f"Expected sessionStorage pending complaint={test_uuid}, got '{stored}'"
-        return f"Pending deep-link persisted in sessionStorage: {stored}"
-
-    record(
-        "FUNC-10",
-        "Shareable Deep-Link Query Parameter Persistence",
-        "AppRouter",
-        "Open /?complaint=<uuid> while signed out and inspect sessionStorage",
-        "Stores complaint ID in sessionStorage for post-login auto-open",
-        func_10,
-    )
-
-    # FUNC-11: Responsive Viewport Check (Desktop & Mobile)
-    def func_11():
-        reset_to_auth(driver, base_url)
-        # Desktop
-        driver.set_window_size(1440, 900)
-        time.sleep(0.2)
-        desktop_overflow = driver.execute_script(
-            "return document.documentElement.scrollWidth > document.documentElement.clientWidth + 2;"
-        )
-        assert not desktop_overflow, "Horizontal overflow detected at 1440px desktop width"
-
-        # Mobile
-        driver.set_window_size(390, 844)
-        time.sleep(0.2)
-        mobile_overflow = driver.execute_script(
-            "return document.documentElement.scrollWidth > document.documentElement.clientWidth + 2;"
-        )
-        driver.set_window_size(1440, 900)
-        assert not mobile_overflow, "Horizontal overflow detected at 390px mobile width"
-        return "Zero horizontal overflow at 1440x900 desktop and 390x844 mobile"
-
-    record(
-        "FUNC-11",
-        "Responsive Viewport Layout Audit (1440px & 390px)",
-        "Layout / CSS",
-        "Resize viewport to 1440x900 and 390x844 and check horizontal scrollWidth",
-        "No horizontal overflow on either viewport size",
-        func_11,
-    )
-
-    # FUNC-12: Runtime Fatal JS Error Check
-    def func_12():
-        reset_to_auth(driver, base_url)
-        logs = driver.get_log("browser")
-        fatal = [
-            entry["message"]
-            for entry in logs
-            if entry.get("level") == "SEVERE"
-            and "supabase" not in entry.get("message", "").lower()
-            and "failed to load resource" not in entry.get("message", "").lower()
-        ]
-        assert len(fatal) == 0, f"Unexpected browser console SEVERE errors: {fatal[:2]}"
-        return f"0 fatal JS exceptions on initial load (checked {len(logs)} log entries)"
-
-    record(
-        "FUNC-12",
-        "Uncaught Runtime JavaScript Exception Check",
-        "Browser Runtime",
-        "Inspect Chrome console logs after full app mount",
-        "Zero uncaught SEVERE JavaScript runtime errors",
-        func_12,
-    )
-
+    assert len(results) == 75, f"Expected 75 Functionality tests, got {len(results)}"
     return results
 
 
+# ---- Helper functions for Functionality tests ----
+def assert_expr(cond, msg):
+    if not cond:
+        raise AssertionError(msg)
+
+
+def _check_malformed_email(driver):
+    inp = driver.find_element(By.CSS_SELECTOR, "input[type='email']")
+    inp.send_keys(Keys.CONTROL + "a", Keys.BACKSPACE)
+    inp.send_keys("not-an-email")
+    mismatch = driver.execute_script("return document.querySelector(\"input[type='email']\").validity.typeMismatch;")
+    inp.send_keys(Keys.CONTROL + "a", Keys.BACKSPACE)
+    assert mismatch is True, "Expected HTML5 typeMismatch for malformed email"
+    return "typeMismatch=true enforced"
+
+
+def _toggle_pw(driver, click_label, expected_type, next_label):
+    pw = driver.find_element(By.CSS_SELECTOR, "input[autocomplete='current-password']")
+    driver.find_element(By.CSS_SELECTOR, f"button[aria-label='{click_label}']").click()
+    assert pw.get_attribute("type") == expected_type
+    assert driver.find_element(By.CSS_SELECTOR, f"button[aria-label='{next_label}']").is_displayed()
+    return f"Toggled to type='{expected_type}'"
+
+
+def _open_forgot_modal(driver):
+    click_button_by_text(driver, "Forgot Password?")
+    h3 = WebDriverWait(driver, 6).until(EC.presence_of_element_located((By.XPATH, "//h3[contains(., 'Forgot Password?')]")))
+    assert h3.is_displayed()
+    return "Forgot Password modal opened"
+
+
+def _type_forgot_email(driver):
+    inp = driver.find_element(By.CSS_SELECTOR, ".modal-card input[type='email']")
+    inp.send_keys(Keys.CONTROL + "a", Keys.BACKSPACE)
+    inp.send_keys("student@campus.edu")
+    val = inp.get_attribute("value")
+    assert val == "student@campus.edu", f"Got '{val}'"
+    return "Email input accepted in modal"
+
+
+def _close_forgot_modal(driver):
+    driver.find_element(By.CSS_SELECTOR, ".modal-card button[aria-label='Close modal']").click()
+    WebDriverWait(driver, 5).until(EC.invisibility_of_element_located((By.CSS_SELECTOR, ".modal-card")))
+    return "Forgot Password modal closed"
+
+
+def _invalid_login(driver, base_url):
+    reset_to_auth(driver, base_url)
+    form = driver.find_element(By.TAG_NAME, "form")
+    form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("invalid.ci@campus.edu")
+    form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys("WrongPass!999")
+    form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+    err = WebDriverWait(driver, 15).until(
+        EC.presence_of_element_located((By.XPATH, "//div[contains(@style, 'accent-rose-soft')]//span"))
+    )
+    assert len(driver.find_elements(By.XPATH, "//button[contains(., 'Sign In to Portal')]")) > 0
+    return f"Auth gate preserved; message='{err.text.strip()[:70]}'"
+
+
+def _check_no_sample_placeholders(driver):
+    inputs = driver.find_elements(By.CSS_SELECTOR, "form input")
+    for inp in inputs:
+        ph = (inp.get_attribute("placeholder") or "").lower()
+        assert "e.g." not in ph and "98765" not in ph and "you@campus" not in ph, f"Sample placeholder found: '{ph}'"
+    return f"Verified {len(inputs)} inputs have no example placeholders"
+
+
+def _check_select_options(driver, select_idx, required_vals):
+    selects = driver.find_elements(By.CSS_SELECTOR, "form select")
+    opt_vals = [o.get_attribute("value") for o in selects[select_idx].find_elements(By.TAG_NAME, "option")]
+    for rv in required_vals:
+        assert rv in opt_vals, f"Missing option '{rv}' in select[{select_idx}]"
+    return f"Verified option(s): {', '.join(required_vals)}"
+
+
+def _toggle_residence(driver):
+    click_button_by_text(driver, "Hosteller")
+    click_button_by_text(driver, "Day Scholar")
+    return "Hosteller and Day Scholar toggles interactive"
+
+
+def _check_worker_tab(driver):
+    click_button_by_text(driver, "Worker")
+    form = WebDriverWait(driver, 6).until(lambda d: d.find_element(By.TAG_NAME, "form"))
+    txt = form.text
+    assert "Specialization / Department" in txt and "Mobile Number" in txt
+    assert "(optional)" not in txt.lower()
+    return "Worker form fields verified"
+
+
+def _check_principal_tab(driver):
+    click_button_by_text(driver, "Principal")
+    form = WebDriverWait(driver, 6).until(lambda d: d.find_element(By.TAG_NAME, "form"))
+    assert "Principal Secret Admin Code" in form.text
+    pw0 = form.find_elements(By.CSS_SELECTOR, "input[type='password']")[0]
+    assert pw0.get_attribute("type") == "password"
+    form.find_element(By.CSS_SELECTOR, "button[aria-label='Show password']").click()
+    assert pw0.get_attribute("type") == "text"
+    return "Principal fields & Admin Code toggle verified"
+
+
+def _fill_student_form(driver, base_url, batch_val="2023", grad_val="2027", pw_val="Password123"):
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    form = WebDriverWait(driver, 8).until(EC.presence_of_element_located((By.TAG_NAME, "form")))
+    text_inputs = form.find_elements(By.CSS_SELECTOR, "input[type='text']")
+    text_inputs[0].send_keys("Test Student")
+    text_inputs[1].send_keys("2023CSE099")
+    Select(form.find_elements(By.TAG_NAME, "select")[0]).select_by_value("Female")
+    click_button_by_text(driver, "Hosteller")
+    form.find_element(By.CSS_SELECTOR, "input[type='tel']").send_keys("9876543210")
+    Select(form.find_elements(By.TAG_NAME, "select")[1]).select_by_value("CSE")
+    text_inputs[2].send_keys(batch_val)
+    text_inputs[3].send_keys(grad_val)
+    form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("student.ci@campus.edu")
+    form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys(pw_val)
+    return form
+
+
+def _test_batch_sanitization(driver, base_url, raw, expected):
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    inp = WebDriverWait(driver, 6).until(lambda d: d.find_elements(By.CSS_SELECTOR, "form input[type='text']")[2])
+    inp.send_keys(raw)
+    val = inp.get_attribute("value")
+    assert val == expected, f"Expected '{expected}', got '{val}'"
+    return f"'{raw}' sanitized to '{val}'"
+
+
+def _test_grad_sanitization(driver, base_url, raw, expected):
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    inp = WebDriverWait(driver, 6).until(lambda d: d.find_elements(By.CSS_SELECTOR, "form input[type='text']")[3])
+    inp.send_keys(raw)
+    val = inp.get_attribute("value")
+    assert val == expected, f"Expected '{expected}', got '{val}'"
+    return f"'{raw}' sanitized to '{val}'"
+
+
+def _submit_student_years(driver, base_url, b_val, g_val):
+    form = _fill_student_form(driver, base_url, batch_val=b_val, grad_val=g_val)
+    form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+    err = WebDriverWait(driver, 6).until(
+        EC.presence_of_element_located((By.XPATH, "//span[contains(., '4-digit joining year')]"))
+    )
+    return f"Error shown: '{err.text[:75]}'"
+
+
+def _check_student_required(driver, base_url, mutator):
+    form = _fill_student_form(driver, base_url)
+    mutator(form)
+    valid = driver.execute_script("return document.querySelector('form').checkValidity();")
+    assert valid is False, "Expected form.checkValidity() to be False"
+    return "checkValidity() === false enforced"
+
+
+def _check_short_password(driver, base_url, role_name):
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    if role_name == "student":
+        form = _fill_student_form(driver, base_url, pw_val="1234")
+    elif role_name == "worker":
+        click_button_by_text(driver, "Worker")
+        form = driver.find_element(By.TAG_NAME, "form")
+        form.find_element(By.CSS_SELECTOR, "input[type='text']").send_keys("Worker CI")
+        Select(form.find_element(By.TAG_NAME, "select")).select_by_value("Electrical")
+        form.find_element(By.CSS_SELECTOR, "input[type='tel']").send_keys("9876543210")
+        form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("worker.ci@campus.edu")
+        form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys("123")
+    else:
+        click_button_by_text(driver, "Principal")
+        form = driver.find_element(By.TAG_NAME, "form")
+        form.find_element(By.CSS_SELECTOR, "input[type='text']").send_keys("Principal CI")
+        form.find_element(By.CSS_SELECTOR, "input[type='tel']").send_keys("9876543210")
+        form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("prin.ci@campus.edu")
+        pws = form.find_elements(By.CSS_SELECTOR, "input[type='password']")
+        pws[0].send_keys("PRINCIPAL2026")
+        pws[1].send_keys("1234")
+    form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+    err = WebDriverWait(driver, 6).until(
+        EC.presence_of_element_located((By.XPATH, "//span[contains(., 'at least 6 characters')]"))
+    )
+    return f"Rejected short password: '{err.text}'"
+
+
+def _check_principal_bad_code(driver, base_url, bad_code):
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    click_button_by_text(driver, "Principal")
+    form = driver.find_element(By.TAG_NAME, "form")
+    form.find_element(By.CSS_SELECTOR, "input[type='text']").send_keys("Principal CI")
+    form.find_element(By.CSS_SELECTOR, "input[type='tel']").send_keys("9876543210")
+    form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("prin.ci@campus.edu")
+    pws = form.find_elements(By.CSS_SELECTOR, "input[type='password']")
+    pws[0].send_keys(bad_code)
+    pws[1].send_keys("Password123")
+    form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+    err = WebDriverWait(driver, 6).until(
+        EC.presence_of_element_located((By.XPATH, "//span[contains(., 'Invalid Principal Secret Admin Code')]"))
+    )
+    return f"Rejected code '{bad_code}'"
+
+
+def _check_tab_clears_error(driver):
+    click_button_by_text(driver, "Student")
+    errs = driver.find_elements(By.XPATH, "//div[contains(@style, 'accent-rose-soft')]")
+    assert len(errs) == 0, "Error banner remained after switching role card"
+    return "Error banner cleared on role change"
+
+
+def _check_mode_clears_error(driver, base_url):
+    _check_principal_bad_code(driver, base_url, "BAD")
+    click_button_by_text(driver, "Sign In")
+    assert len(driver.find_elements(By.XPATH, "//div[contains(@style, 'accent-rose-soft')]")) == 0
+    return "Error banner cleared when returning to Sign In"
+
+
+def _check_worker_required(driver, base_url):
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    click_button_by_text(driver, "Worker")
+    form = driver.find_element(By.TAG_NAME, "form")
+    form.find_element(By.CSS_SELECTOR, "input[type='text']").send_keys("Worker CI")
+    form.find_element(By.CSS_SELECTOR, "input[type='tel']").send_keys("9876543210")
+    form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("w@c.edu")
+    form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys("Password123")
+    valid = driver.execute_script("return document.querySelector('form').checkValidity();")
+    assert valid is False
+    return "Worker specialization required check enforced"
+
+
+def _check_deeplink(driver, base_url, cid):
+    driver.get(f"{base_url}/?complaint={cid}")
+    wait_for_app_ready(driver)
+    stored = driver.execute_script("return window.sessionStorage.getItem('campuspulse_pending_complaint');")
+    assert stored == cid
+    return f"Stored pending complaint={cid}"
+
+
+def _check_offline_banner(driver, base_url):
+    reset_to_auth(driver, base_url)
+    driver.execute_script("window.dispatchEvent(new Event('offline'));")
+    banner = WebDriverWait(driver, 5).until(
+        lambda d: "no internet connection" in d.find_element(By.TAG_NAME, "body").text.lower()
+    )
+    assert banner
+    return "Offline status banner ('No internet connection') displayed"
+
+
+def _check_online_banner(driver, base_url):
+    driver.execute_script("window.dispatchEvent(new Event('online'));")
+    banner = WebDriverWait(driver, 5).until(
+        lambda d: "back online" in d.find_element(By.TAG_NAME, "body").text.lower()
+    )
+    assert banner
+    return "Reconnected 'Back online' banner displayed"
+
+
+def _check_recovery_validation(driver, base_url, p1, p2, expected_substr):
+    driver.get(f"{base_url}/?type=recovery")
+    wait_for_app_ready(driver)
+    WebDriverWait(driver, 8).until(EC.presence_of_element_located((By.XPATH, "//h3[contains(., 'Set New Password')]")))
+    pws = driver.find_elements(By.CSS_SELECTOR, "input[type='password']")
+    pws[0].send_keys(p1)
+    pws[1].send_keys(p2)
+    driver.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+    err = WebDriverWait(driver, 6).until(
+        EC.presence_of_element_located((By.XPATH, f"//span[contains(., '{expected_substr}')]"))
+    )
+    return f"Recovery rejected: '{err.text}'"
+
+
+def _check_viewport(driver, w, h):
+    driver.set_window_size(w, h)
+    time.sleep(0.15)
+    overflow = driver.execute_script("return document.documentElement.scrollWidth > document.documentElement.clientWidth + 2;")
+    assert not overflow, f"Horizontal overflow at {w}x{h}"
+    return f"0px overflow at {w}x{h}"
+
+
+def _check_console_logs(driver):
+    logs = driver.get_log("browser")
+    fatal = [
+        e["message"]
+        for e in logs
+        if e.get("level") == "SEVERE"
+        and "supabase" not in e.get("message", "").lower()
+        and "failed to load resource" not in e.get("message", "").lower()
+    ]
+    assert len(fatal) == 0, f"Console SEVERE errors: {fatal[:2]}"
+    return f"0 fatal JS errors across {len(logs)} log entries"
+
+
+# =========================================================================
+# VULNERABILITY & SECURITY TEST SUITE (75 CASES)
+# =========================================================================
 def run_vulnerability_tests(driver, base_url):
     results = []
+    vuln_counter = [1]
 
-    def record(test_id, name, owasp, payload, target, expected, severity, fn):
+    def record(name, owasp, payload, target, expected, severity, fn):
+        test_id = f"VULN-{vuln_counter[0]:03d}"
+        vuln_counter[0] += 1
         start = time.perf_counter()
         try:
             actual = fn()
             status = "PASS"
         except Exception as exc:
             status = "FAIL"
-            actual = str(exc).splitlines()[0][:240]
+            actual = (str(exc).splitlines() or [repr(exc)])[0][:240]
             safe_screenshot(driver, test_id)
         results.append(
             {
@@ -444,293 +601,258 @@ def run_vulnerability_tests(driver, base_url):
             }
         )
 
-    # VULN-01: DOM / Reflected XSS in Registration & Login Inputs
-    def vuln_01():
-        reset_to_auth(driver, base_url)
-        click_button_by_text(driver, "Register by Category")
-        form = WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.TAG_NAME, "form")))
-        xss_payload = "<img src=x onerror=\"window.__xss_hit=1;alert('XSS')\">"
-        name_input = form.find_element(By.CSS_SELECTOR, "input[type='text']")
-        name_input.send_keys(xss_payload)
+    # ---- 1. XSS Payload Matrix (25 payloads: VULN-001 to VULN-025) ----
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    WebDriverWait(driver, 8).until(EC.presence_of_element_located((By.TAG_NAME, "form")))
 
-        # Also test Forgot Password modal email input
-        click_button_by_text(driver, "Sign In")
-        click_button_by_text(driver, "Forgot Password?")
-        modal_input = WebDriverWait(driver, 6).until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, ".modal-card input[type='email']"))
+    xss_payloads = [
+        "<script>window.__xss=1;alert(1)</script>",
+        "<img src=x onerror=\"window.__xss=2;alert(1)\">",
+        "<svg onload=\"window.__xss=3\">",
+        "<body onload=\"window.__xss=4\">",
+        "<iframe src=\"javascript:window.__xss=5\">",
+        "<details open ontoggle=\"window.__xss=6\">",
+        "<input autofocus onfocus=\"window.__xss=7\">",
+        "\"><script>window.__xss=8</script>",
+        "'><img src=x onerror=window.__xss=9>",
+        "<a href=\"javascript:alert(1)\">click</a>",
+        "<math><mtext><img src=x onerror=window.__xss=10></mtext></math>",
+        "<video><source onerror=\"window.__xss=11\">",
+        "<object data=\"javascript:alert(1)\">",
+        "<marquee onstart=\"window.__xss=12\">xss</marquee>",
+        "{{7*7}}{{constructor.constructor('window.__xss=13')()}}",
+        "${window.__xss=14}",
+        "<scr<script>ipt>window.__xss=15</scr</script>ipt>",
+        "<IMG SRC=JaVaScRiPt:alert('XSS')>",
+        "&#x3C;script&#x3E;window.__xss=16&#x3C;/script&#x3E;",
+        "%3Cscript%3Ewindow.__xss=17%3C/script%3E",
+        "\" onmouseover=\"window.__xss=18\" \"",
+        "<style>@import'javascript:alert(1)';</style>",
+        "<link rel=stylesheet href=\"javascript:alert(1)\">",
+        "<form action=\"javascript:alert(1)\"><input type=submit>",
+        "javascript:/*--></title></style></textarea></script><svg/onload=window.__xss=19>",
+    ]
+
+    for idx, payload in enumerate(xss_payloads, start=1):
+        def check_xss(p=payload):
+            name_inp = driver.find_elements(By.CSS_SELECTOR, "form input[type='text']")[0]
+            name_inp.clear()
+            name_inp.send_keys(p)
+            try:
+                driver.switch_to.alert.dismiss()
+                raise AssertionError("Alert executed from XSS payload")
+            except UnexpectedAlertPresentException:
+                raise AssertionError("Unexpected alert raised")
+            except Exception as ex:
+                if "no such alert" not in str(ex).lower():
+                    raise
+            hit = driver.execute_script("return window.__xss || null;")
+            assert hit is None, f"XSS executed marker={hit}"
+            return "Escaped cleanly; zero alert() or global execution"
+
+        record(
+            f"DOM XSS Payload Resistance #{idx:02d}",
+            "A03: Injection",
+            payload[:70],
+            "Registration Full Name Input",
+            "React escapes payload safely without execution",
+            "High",
+            check_xss,
         )
-        modal_input.send_keys("<script>window.__xss_hit=2</script>")
 
-        try:
-            driver.switch_to.alert.dismiss()
-            raise AssertionError("Browser alert() executed via XSS payload!")
-        except UnexpectedAlertPresentException:
-            raise AssertionError("UnexpectedAlertPresentException triggered by XSS!")
-        except Exception as exc:
-            if "no such alert" not in str(exc).lower():
-                raise
-
-        xss_hit = driver.execute_script("return window.__xss_hit || null;")
-        assert xss_hit is None, f"XSS marker executed: {xss_hit}"
-        return "Payloads treated strictly as text; zero alert() or script execution"
-
-    record(
-        "VULN-01",
-        "DOM XSS Injection Defense in Form Inputs",
-        "A03: Injection",
-        "<img src=x onerror=alert('XSS')> & <script>...",
-        "Full Name & Forgot Password Inputs",
-        "React escapes payloads cleanly; no alert() or global execution",
-        "High",
-        vuln_01,
-    )
-
-    # VULN-02: URL Query & Hash XSS Probe
-    def vuln_02():
-        driver.get(f"{base_url}/?complaint=%22%3E%3Cscript%3Ewindow.__xss_url%3D1%3C/script%3E#<img src=x onerror=alert(1)>")
-        wait_for_app_ready(driver)
-        xss_hit = driver.execute_script("return window.__xss_url || null;")
-        assert xss_hit is None, "URL XSS marker executed!"
-        body = driver.find_element(By.ID, "root").get_attribute("innerHTML")
-        assert "<script>window.__xss_url" not in body, "Raw script tag injected into #root HTML"
-        return "Query and hash XSS payloads neutralized without DOM injection"
-
-    record(
-        "VULN-02",
-        "URL Query & Fragment XSS Sanitization",
-        "A03: Injection",
-        "?complaint=\"><script>...#<img onerror=...>",
-        "window.location search & hash handlers",
-        "URL parser isolates parameters safely; zero script tags rendered",
-        "High",
-        vuln_02,
-    )
-
-    # VULN-03: SQL Injection Auth Bypass Probe
-    def vuln_03():
-        reset_to_auth(driver, base_url)
-        form = driver.find_element(By.TAG_NAME, "form")
-        form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("' OR '1'='1'--@campus.edu")
-        form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys("' OR '1'='1")
-        form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
-        time.sleep(1.5)
-        body_text = driver.find_element(By.TAG_NAME, "body").text
-        assert "Dashboard Overview" not in body_text, "Authenticated dashboard rendered on SQLi attempt!"
-        assert "Sign In to Portal" in body_text, "User escaped Sign In gate"
-        return "SQLi login payload denied; Sign In boundary remained intact"
-
-    record(
-        "VULN-03",
-        "SQL Injection Authentication Bypass Probe",
-        "A03: Injection",
-        "Email: ' OR '1'='1'--@campus.edu | PW: ' OR '1'='1",
-        "Sign In Form / Supabase Auth",
-        "Parameterized auth rejects SQLi string; dashboard remains inaccessible",
-        "High",
-        vuln_03,
-    )
-
-    # VULN-04: Broken Access Control / Direct Protected Route Access
-    def vuln_04():
-        protected_markers = ["Submit a New Grievance", "Priority Action Queue", "Assigned Maintenance Tasks"]
-        for path_suffix in ["/dashboard", "/student", "/worker", "/principal"]:
-            driver.get(f"{base_url}{path_suffix}")
+    # ---- 2. URL & SQLi Matrix (15 payloads: VULN-026 to VULN-040) ----
+    url_xss_vectors = [
+        ("Query XSS Script Tag", "/?complaint=%3Cscript%3Ewindow.__xss_u%3D1%3C/script%3E"),
+        ("Fragment Img Onerror XSS", "/#<img src=x onerror=window.__xss_u=2>"),
+        ("Javascript URI Query Probe", "/?complaint=javascript:window.__xss_u=3"),
+        ("Encoded Event Handler Query", "/?complaint=%22%20onfocus%3D%22window.__xss_u%3D4%22"),
+        ("Recovery Query XSS Probe", "/?type=recovery&code=%3Cscript%3Ewindow.__xss_u%3D5%3C/script%3E"),
+    ]
+    for name, suffix in url_xss_vectors:
+        def check_url_xss(s=suffix):
+            driver.get(base_url + s)
             wait_for_app_ready(driver)
-            page_text = driver.find_element(By.TAG_NAME, "body").text
+            assert driver.execute_script("return window.__xss_u || null;") is None
+            assert "<script>window.__xss_u" not in driver.find_element(By.ID, "root").get_attribute("innerHTML")
+            return "URL payload neutralized with zero DOM script injection"
+
+        record(name, "A03: Injection", suffix, "URL Search/Hash Handlers", "Zero script execution or raw HTML render", "High", check_url_xss)
+
+    sqli_payloads = [
+        "' OR '1'='1",
+        "admin'--",
+        "' OR 1=1--",
+        "') OR ('1'='1",
+        "' UNION SELECT NULL,NULL--",
+        "1; DROP TABLE profiles;--",
+        "'; DELETE FROM complaints;--",
+        "admin' /*",
+        "' OR 'x'='x",
+        "{\"$ne\": null}",
+    ]
+    for idx, sqli in enumerate(sqli_payloads, start=1):
+        def check_sqli(p=sqli):
+            reset_to_auth(driver, base_url)
+            form = driver.find_element(By.TAG_NAME, "form")
+            form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys(f"{p}@campus.edu")
+            form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys(p)
+            form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+            time.sleep(0.5)
+            txt = driver.find_element(By.TAG_NAME, "body").text
+            assert "Dashboard Overview" not in txt and "Priority Action Queue" not in txt
+            assert "Sign In to Portal" in txt
+            return "Auth gate held; SQLi payload denied"
+
+        record(
+            f"SQLi / NoSQLi Auth Bypass Probe #{idx:02d}",
+            "A03: Injection",
+            sqli,
+            "Sign In Form / Supabase Auth",
+            "Auth boundary maintained; zero portal access granted",
+            "High",
+            check_sqli,
+        )
+
+    # ---- 3. Access Control & Route Enumeration (12 routes: VULN-041 to VULN-052) ----
+    protected_paths = [
+        "/dashboard", "/student", "/worker", "/principal", "/admin",
+        "/settings", "/profile", "/analytics", "/notifications", "/calendar",
+        "/api/profiles", "/?complaint=00000000-0000-0000-0000-000000000000",
+    ]
+    protected_markers = [
+        "Submit a New Grievance", "Priority Action Queue", "Assigned Maintenance Tasks",
+        "Export CSV Report", "Danger Zone", "Confirm Account Deletion",
+    ]
+    for suffix in protected_paths:
+        def check_route(s=suffix):
+            driver.get(base_url + s)
+            wait_for_app_ready(driver)
+            txt = driver.find_element(By.TAG_NAME, "body").text
             for marker in protected_markers:
-                assert marker not in page_text, f"Protected view leaked on {path_suffix}: {marker}"
-        return "All direct protected paths blocked from unauthenticated access"
+                assert marker not in txt, f"Protected UI marker leaked on {s}: {marker}"
+            return f"Route '{s}' blocked unauthenticated portal access"
 
-    record(
-        "VULN-04",
-        "Unauthenticated Access Control on Protected Views",
-        "A01: Broken Access Control",
-        "GET /dashboard, /student, /worker, /principal without session",
-        "AppRouter & Role Portals",
-        "Zero Student/Worker/Principal portal UI or data accessible unauthenticated",
-        "High",
-        vuln_04,
-    )
+        record(f"Unauthenticated Access Control: {suffix}", "A01: Broken Access Control", f"GET {suffix}", "AppRouter", "Protected portal views inaccessible unauthenticated", "High", check_route)
 
-    # VULN-05: Principal Privilege Escalation via Admin Code Bypass
-    def vuln_05():
-        reset_to_auth(driver, base_url)
-        click_button_by_text(driver, "Register by Category")
-        click_button_by_text(driver, "Principal")
-        for attempt in ["principal2025", "' OR 1=1--", "ADMIN"]:
+    # ---- 4. Principal Admin Code Escalation Matrix (10 payloads: VULN-053 to VULN-062) ----
+    bad_admin_codes = [
+        "PRINCIPAL2025", "PRINCIPAL2027", "ADMIN123", "SECRET", "ROOT",
+        "0000", "' OR '1'='1", "<script>alert(1)</script>", "PRINCIPAL2026!", "123456",
+    ]
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    click_button_by_text(driver, "Principal")
+    for code in bad_admin_codes:
+        def check_admin_bypass(c=code):
             form = driver.find_element(By.TAG_NAME, "form")
             for inp in form.find_elements(By.TAG_NAME, "input"):
                 inp.clear()
-            form.find_element(By.CSS_SELECTOR, "input[type='text']").send_keys("Escalation Test")
-            form.find_element(By.CSS_SELECTOR, "input[type='tel']").send_keys("9876543211")
-            form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("esc@campus.edu")
-            pw_fields = form.find_elements(By.CSS_SELECTOR, "input[type='password']")
-            pw_fields[0].send_keys(attempt)
-            pw_fields[1].send_keys("TestPass123")
+            form.find_element(By.CSS_SELECTOR, "input[type='text']").send_keys("Escalation Probe")
+            form.find_element(By.CSS_SELECTOR, "input[type='tel']").send_keys("9876543210")
+            form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("probe@campus.edu")
+            pws = form.find_elements(By.CSS_SELECTOR, "input[type='password']")
+            pws[0].send_keys(c)
+            pws[1].send_keys("ValidPass123")
             form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
             WebDriverWait(driver, 6).until(
                 EC.presence_of_element_located((By.XPATH, "//span[contains(., 'Invalid Principal Secret Admin Code')]"))
             )
-        return "Blocked 3 admin-code bypass/SQLi attempts before account creation"
+            return f"Escalation blocked for code='{c}'"
 
-    record(
-        "VULN-05",
-        "Principal Role Escalation & Secret Code Bypass Check",
-        "A07: Auth Failures",
-        "Codes: ['principal2025', \"' OR 1=1--\", 'ADMIN']",
-        "Principal Registration Gate",
-        "All unauthorized Principal signup attempts rejected immediately",
-        "High",
-        vuln_05,
-    )
+        record(f"Principal Escalation Rejection ({code[:18]})", "A07: Auth Failures", code, "Principal Signup Gate", "Rejects unauthorized admin code", "High", check_admin_bypass)
 
-    # VULN-06: Password Recovery Flow Without Valid Token
-    def vuln_06():
-        driver.get(f"{base_url}/?type=recovery")
-        wait_for_app_ready(driver)
-        heading = WebDriverWait(driver, 8).until(
-            EC.presence_of_element_located((By.XPATH, "//h3[contains(., 'Set New Password')]"))
-        )
-        assert heading.is_displayed()
-        pw_fields = driver.find_elements(By.CSS_SELECTOR, "input[type='password']")
-        pw_fields[0].send_keys("AttackerNewPass1!")
-        pw_fields[1].send_keys("AttackerNewPass1!")
-        driver.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
-        err_el = WebDriverWait(driver, 12).until(
-            EC.presence_of_element_located((By.XPATH, "//div[contains(@style, 'accent-rose-soft')]//span"))
-        )
-        assert "Dashboard Overview" not in driver.find_element(By.TAG_NAME, "body").text
-        return f"Forged recovery blocked safely: '{err_el.text.strip()[:90]}'"
+    # ---- 5. Storage Audit, Recovery Forgery, Error Leaks, Mixed Content & Sanitization (13 cases: VULN-063 to VULN-075) ----
+    record("Forged Recovery Token Submission Blocked", "A01: Broken Access Control", "/?type=recovery (no session)", "AuthPage Recovery", "Password update rejected without active recovery session", "High",
+           lambda: _check_recovery_forged(driver, base_url))
 
-    record(
-        "VULN-06",
-        "Forged Password Recovery Token Rejection",
-        "A01: Broken Access Control",
-        "Navigate to /?type=recovery without valid Supabase session token",
-        "AuthPage Recovery Update",
-        "Rejects password update without authenticated recovery session",
-        "High",
-        vuln_06,
-    )
+    reset_to_auth(driver, base_url)
+    storage_dump = driver.execute_script("return JSON.stringify({ls: Object.entries(localStorage), ss: Object.entries(sessionStorage)});")
+    html_src = driver.page_source
+    visible_txt = driver.find_element(By.TAG_NAME, "body").text
 
-    # VULN-07: Sensitive Credentials & Secret Exposure Audit
-    def vuln_07():
-        reset_to_auth(driver, base_url)
-        storage_dump = driver.execute_script(
-            "return JSON.stringify({ls: Object.entries(localStorage), ss: Object.entries(sessionStorage)});"
-        )
-        html_source = driver.page_source
-        forbidden = ["service_role", "PRINCIPAL2026", "postgres://", "BEGIN PRIVATE KEY"]
-        # Check rendered DOM & browser storage (excluding bundled JS variable validation message if not visible)
-        visible_text = driver.find_element(By.TAG_NAME, "body").text
-        for secret_pat in forbidden:
-            assert secret_pat not in storage_dump, f"Sensitive marker '{secret_pat}' found in Web Storage"
-            assert secret_pat not in html_source, f"Sensitive marker '{secret_pat}' found in rendered DOM"
-            assert secret_pat not in visible_text, f"Sensitive marker '{secret_pat}' visible on screen"
-        return "Zero service_role keys, DB URIs, or private secrets in storage/DOM"
+    for marker in ["service_role", "postgres://", "BEGIN PRIVATE KEY", "SUPABASE_SERVICE_KEY"]:
+        record(f"Storage & DOM Audit: No '{marker}'", "A02: Cryptographic Failures", marker, "Web Storage & DOM", "Secret absent from storage and rendered HTML", "Medium", lambda m=marker: (
+            assert_expr(m not in storage_dump and m not in html_src and m not in visible_txt, f"Exposed {m}"),
+            f"Zero '{m}' exposure"
+        )[1])
 
-    record(
-        "VULN-07",
-        "Client Storage & DOM Secret Exposure Audit",
-        "A02: Cryptographic Failures",
-        "Scan localStorage, sessionStorage, page_source for secret signatures",
-        "Browser Storage & Rendered HTML",
-        "No service_role keys, DB strings, or secrets leaked in DOM/storage",
-        "Medium",
-        vuln_07,
-    )
+    record("No Hardcoded Admin Secret Visible in DOM", "A02: Cryptographic Failures", "PRINCIPAL2026", "Rendered DOM", "Admin secret not rendered in HTML/DOM", "Medium", lambda: (
+        assert_expr("PRINCIPAL2026" not in html_src and "PRINCIPAL2026" not in storage_dump, "Admin code exposed"),
+        "Zero admin secret visible in DOM/storage"
+    )[1])
 
-    # VULN-08: Stack Trace & Verbose Error Disclosure
-    def vuln_08():
-        reset_to_auth(driver, base_url)
-        form = driver.find_element(By.TAG_NAME, "form")
-        form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("probe@campus.edu")
-        form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys("badpass")
-        form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
-        err_el = WebDriverWait(driver, 12).until(
-            EC.presence_of_element_located((By.XPATH, "//div[contains(@style, 'accent-rose-soft')]//span"))
-        )
-        msg = err_el.text
-        for leak in ["at Object.", "node_modules", "SELECT ", "pg_", "C:\\Users\\", "/home/runner"]:
-            assert leak not in msg, f"Internal stack/SQL detail leaked: {msg}"
-        return "Error alerts sanitized; zero file paths or SQL internals disclosed"
+    record("Auth Error Banner Sanitizes Stack Traces", "A05: Security Misconfiguration", "badpass", "Auth Error Banner", "No file paths or SQL internals shown", "Low", lambda: _check_error_leak(driver, base_url))
+    record("Zero Unsafe target=_blank Links (Tabnabbing)", "A05: Security Misconfiguration", "a[target='_blank']", "DOM Anchors", "All external target=_blank links include noopener", "Low", lambda: _check_tabnabbing(driver))
+    record("HTTPS / Mixed Content Subresource Check", "A05: Security Misconfiguration", "script/link/img", "Document Resources", "No insecure http:// subresources on HTTPS origin", "Low", lambda: _check_mixed_content(driver, base_url))
 
-    record(
-        "VULN-08",
-        "Error Message Stack Trace & Path Disclosure Check",
-        "A05: Security Misconfiguration",
-        "Trigger auth failure and inspect rendered error string",
-        "Auth Error Banner",
-        "No stack traces, OS file paths, or SQL syntax returned to user",
-        "Low",
-        vuln_08,
-    )
+    for inp_val, label in [
+        ("<script>2024</script>", "HTML Tags Stripped in Batch"),
+        ("-2024", "Negative Sign Stripped in Batch"),
+        ("99999999", "Max Length 4 Capped in Batch"),
+        ("abc20def28", "Alphabetic Chars Stripped in Grad Year"),
+    ]:
+        record(f"Numeric Input Boundary: {label}", "A04: Insecure Design", inp_val, "Batch / Grad Year Inputs", "Only <=4 digits retained", "Low", lambda v=inp_val: _check_numeric_boundary(driver, base_url, v))
 
-    # VULN-09: Mixed Content & Tabnabbing (rel=noopener) Audit
-    def vuln_09():
-        reset_to_auth(driver, base_url)
-        scheme = urlparse(base_url).scheme
-        unsafe_links = driver.execute_script(
-            """
-            const bad = [];
-            document.querySelectorAll('a[target="_blank"]').forEach(a => {
-              const rel = (a.getAttribute('rel') || '').toLowerCase();
-              if (!rel.includes('noopener')) bad.push(a.href);
-            });
-            return bad;
-            """
-        )
-        assert len(unsafe_links) == 0, f"Found target=_blank without rel=noopener: {unsafe_links}"
-
-        if scheme == "https":
-            mixed = driver.execute_script(
-                """
-                const res = [];
-                document.querySelectorAll('script[src], link[href], img[src]').forEach(el => {
-                  const u = el.src || el.href || '';
-                  if (u.startsWith('http://')) res.push(u);
-                });
-                return res;
-                """
-            )
-            assert len(mixed) == 0, f"Mixed HTTP assets loaded on HTTPS page: {mixed}"
-        return f"Zero unsafe target=_blank links; scheme={scheme} mixed-content clean"
-
-    record(
-        "VULN-09",
-        "Tabnabbing & Mixed Content Asset Audit",
-        "A05: Security Misconfiguration",
-        "Inspect all external anchors and script/link/image URLs",
-        "DOM Links & Resource Tags",
-        "No missing rel=noopener or insecure HTTP subresources on HTTPS",
-        "Low",
-        vuln_09,
-    )
-
-    # VULN-10: Numeric Input Sanitization & Max-Length Enforcement
-    def vuln_10():
-        reset_to_auth(driver, base_url)
-        click_button_by_text(driver, "Register by Category")
-        form = WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.TAG_NAME, "form")))
-        text_inputs = form.find_elements(By.CSS_SELECTOR, "input[type='text']")
-        batch_input = text_inputs[2]
-        batch_input.send_keys("<script>20abc24xyz999")
-        val = batch_input.get_attribute("value")
-        assert val.isdigit() and len(val) <= 4, f"Expected <=4 digits only, got '{val}'"
-        return f"Batch input strictly stripped non-digits and capped length: '{val}'"
-
-    record(
-        "VULN-10",
-        "Numeric Input Boundary & Character Stripping",
-        "A04: Insecure Design",
-        "Send '<script>20abc24xyz999' to Student Batch field",
-        "Batch & Graduation Year Inputs",
-        "Non-numeric chars stripped and input capped at 4 digits",
-        "Low",
-        vuln_10,
-    )
-
+    assert len(results) == 75, f"Expected 75 Vulnerability tests, got {len(results)}"
     return results
+
+
+def _check_recovery_forged(driver, base_url):
+    driver.get(f"{base_url}/?type=recovery")
+    wait_for_app_ready(driver)
+    WebDriverWait(driver, 8).until(EC.presence_of_element_located((By.XPATH, "//h3[contains(., 'Set New Password')]")))
+    pws = driver.find_elements(By.CSS_SELECTOR, "input[type='password']")
+    pws[0].send_keys("AttackerPass123!")
+    pws[1].send_keys("AttackerPass123!")
+    driver.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+    err = WebDriverWait(driver, 12).until(
+        EC.presence_of_element_located((By.XPATH, "//div[contains(@style, 'accent-rose-soft')]//span"))
+    )
+    assert "Dashboard Overview" not in driver.find_element(By.TAG_NAME, "body").text
+    return f"Forged recovery blocked: '{err.text.strip()[:70]}'"
+
+
+def _check_error_leak(driver, base_url):
+    reset_to_auth(driver, base_url)
+    form = driver.find_element(By.TAG_NAME, "form")
+    form.find_element(By.CSS_SELECTOR, "input[type='email']").send_keys("leakprobe@campus.edu")
+    form.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys("badpass")
+    form.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
+    err = WebDriverWait(driver, 12).until(
+        EC.presence_of_element_located((By.XPATH, "//div[contains(@style, 'accent-rose-soft')]//span"))
+    )
+    for bad in ["at Object.", "node_modules", "SELECT ", "pg_", "C:\\Users\\", "/home/runner"]:
+        assert bad not in err.text, f"Internal trace leaked: {err.text}"
+    return "Error banner sanitized"
+
+
+def _check_tabnabbing(driver):
+    bad = driver.execute_script(
+        "return [...document.querySelectorAll('a[target=\"_blank\"]')].filter(a => !(a.rel||'').toLowerCase().includes('noopener')).map(a => a.href);"
+    )
+    assert len(bad) == 0, f"Unsafe target=_blank: {bad}"
+    return "No unsafe target=_blank anchors"
+
+
+def _check_mixed_content(driver, base_url):
+    scheme = urlparse(base_url).scheme
+    if scheme == "https":
+        mixed = driver.execute_script(
+            "return [...document.querySelectorAll('script[src],link[href],img[src]')].map(e=>e.src||e.href||'').filter(u=>u.startsWith('http://'));"
+        )
+        assert len(mixed) == 0, f"Mixed HTTP resources: {mixed}"
+    return f"Scheme={scheme} mixed-content clean"
+
+
+def _check_numeric_boundary(driver, base_url, raw_val):
+    reset_to_auth(driver, base_url)
+    click_button_by_text(driver, "Register by Category")
+    inp = WebDriverWait(driver, 6).until(lambda d: d.find_elements(By.CSS_SELECTOR, "form input[type='text']")[2])
+    inp.send_keys(raw_val)
+    val = inp.get_attribute("value")
+    assert val.isdigit() and len(val) <= 4, f"Expected <=4 digits, got '{val}'"
+    return f"Input '{raw_val}' bounded to '{val}'"
 
 
 def wait_for_target_reachable(target_url, retries=15):
@@ -747,7 +869,7 @@ def wait_for_target_reachable(target_url, retries=15):
 
 def main():
     target_url = os.environ.get("TARGET_URL", "http://127.0.0.1:4173").rstrip("/")
-    print(f"Running CampusPulse E2E Selenium Suite against: {target_url}")
+    print(f"Running CampusPulse 500-Case Suite against: {target_url}")
 
     if not wait_for_target_reachable(target_url):
         print(f"ERROR: Target URL {target_url} is not reachable.", file=sys.stderr)
