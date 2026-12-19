@@ -29,3 +29,9 @@ android-app/.idea/
 # OS & Logs
 .DS_Store
 *.log
+
+# Automated Test Reports & Local Python Venv
+tests/reports/
+tests/.venv/
+__pycache__/
+*.pyc
