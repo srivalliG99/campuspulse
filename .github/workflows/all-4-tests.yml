@@ -196,14 +196,10 @@ jobs:
         run: node detect-backend.mjs
 
       - name: Run Semgrep SAST Scan
-        uses: semgrep/semgrep-action@v1
         continue-on-error: true
-        with:
-          config: >-
-            p/owasp-top-ten
-            p/javascript
-            p/react
-            p/secrets
+        run: |
+          python3 -m pip install --quiet semgrep
+          semgrep scan --config p/owasp-top-ten --config p/javascript --config p/react --config p/secrets --exclude node_modules --exclude .appium --exclude dist || true
 
       - name: Run Gitleaks Secret Scan
         uses: gitleaks/gitleaks-action@v2
@@ -212,7 +208,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run Trivy Vulnerability & Misconfiguration Scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.35.0
         continue-on-error: true
         with:
           scan-type: 'fs'
