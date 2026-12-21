@@ -1,0 +1,1066 @@
+{
+  "generatedAt": "2026-12-19T11:39:34.981Z",
+  "counts": {
+    "Critical": 2,
+    "High": 3,
+    "Medium": 5,
+    "Low": 2
+  },
+  "totalFindings": 12,
+  "securityScore": 13,
+  "endpoints": [
+    {
+      "endpoint": "/auth/v1/token?grant_type=password",
+      "method": "POST",
+      "authRequired": "No (Public)",
+      "expectedRoles": "Unauthenticated -> Student / Worker / Principal",
+      "filePath": "web-portal/src/pages/AuthPage.jsx, android-app/mobile-web/src/pages/AuthPage.jsx",
+      "notes": "supabase.auth.signInWithPassword()"
+    },
+    {
+      "endpoint": "/auth/v1/signup",
+      "method": "POST",
+      "authRequired": "No (Public)",
+      "expectedRoles": "Unauthenticated -> Student / Worker / Principal (client-supplied metadata)",
+      "filePath": "web-portal/src/pages/AuthPage.jsx, android-app/mobile-web/src/pages/AuthPage.jsx",
+      "notes": "supabase.auth.signUp() with user_metadata role/admin_code"
+    },
+    {
+      "endpoint": "/auth/v1/recover",
+      "method": "POST",
+      "authRequired": "No (Public)",
+      "expectedRoles": "Any registered user",
+      "filePath": "web-portal/src/pages/AuthPage.jsx, android-app/mobile-web/src/pages/AuthPage.jsx",
+      "notes": "supabase.auth.resetPasswordForEmail()"
+    },
+    {
+      "endpoint": "/auth/v1/user",
+      "method": "PUT",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Authenticated (Student / Worker / Principal)",
+      "filePath": "web-portal/src/pages/AuthPage.jsx, web-portal/src/pages/SettingsPage.jsx",
+      "notes": "supabase.auth.updateUser({ password })"
+    },
+    {
+      "endpoint": "/auth/v1/token?grant_type=pkce",
+      "method": "POST",
+      "authRequired": "No (Recovery Code)",
+      "expectedRoles": "Recovery flow user",
+      "filePath": "web-portal/src/App.jsx, android-app/mobile-web/src/App.jsx",
+      "notes": "supabase.auth.exchangeCodeForSession()"
+    },
+    {
+      "endpoint": "/auth/v1/logout",
+      "method": "POST",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Authenticated (Student / Worker / Principal)",
+      "filePath": "web-portal/src/App.jsx, web-portal/src/pages/SettingsPage.jsx",
+      "notes": "supabase.auth.signOut()"
+    },
+    {
+      "endpoint": "/auth/v1/user (session check)",
+      "method": "GET",
+      "authRequired": "Optional (Local + Refresh)",
+      "expectedRoles": "All authenticated roles",
+      "filePath": "web-portal/src/App.jsx, android-app/mobile-web/src/App.jsx",
+      "notes": "supabase.auth.getSession() & onAuthStateChange()"
+    },
+    {
+      "endpoint": "/rest/v1/profiles",
+      "method": "GET",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Authenticated user (own row); Principal (workers list)",
+      "filePath": "web-portal/src/App.jsx, web-portal/src/pages/PrincipalPortal.jsx",
+      "notes": "Profile lookup and worker directory fetch"
+    },
+    {
+      "endpoint": "/rest/v1/profiles",
+      "method": "POST (Upsert)",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Authenticated user (recovery fallback)",
+      "filePath": "web-portal/src/App.jsx, android-app/mobile-web/src/App.jsx",
+      "notes": "Fallback upsert using user_metadata.role"
+    },
+    {
+      "endpoint": "/rest/v1/profiles",
+      "method": "PATCH",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Authenticated owner (id = auth.uid())",
+      "filePath": "web-portal/src/pages/ProfilePage.jsx, web-portal/src/pages/WallpaperPage.jsx",
+      "notes": "Update avatar_url, bg_image_url, personal & academic fields"
+    },
+    {
+      "endpoint": "/rest/v1/complaints",
+      "method": "GET",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student (filtered in UI), Worker (dept/assigned), Principal (all)",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx, PrincipalPortal.jsx, CalendarPage.jsx",
+      "notes": "Fetches complaints with joined student/worker profile fields"
+    },
+    {
+      "endpoint": "/rest/v1/complaints",
+      "method": "POST",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, android-app/mobile-web/src/pages/StudentPortal.jsx",
+      "notes": "Create new grievance with Pending Approval status"
+    },
+    {
+      "endpoint": "/rest/v1/complaints",
+      "method": "PATCH",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student (edit pending / reopen / rating), Worker (In Progress / Verification Pending), Principal (Assign / Reject / Resolve)",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx, PrincipalPortal.jsx",
+      "notes": "Status transitions & assignment updates"
+    },
+    {
+      "endpoint": "/rest/v1/complaints",
+      "method": "DELETE",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student (owner while status = Pending Approval)",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, android-app/mobile-web/src/pages/StudentPortal.jsx",
+      "notes": "Delete own pending complaint"
+    },
+    {
+      "endpoint": "/rest/v1/complaint_media",
+      "method": "GET",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student / Worker / Principal",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx, PrincipalPortal.jsx",
+      "notes": "Unscoped select(*) across complaint media records"
+    },
+    {
+      "endpoint": "/rest/v1/complaint_media",
+      "method": "POST",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student (student_evidence), Worker (worker_before / worker_after)",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx",
+      "notes": "Insert media URL metadata referencing grievance-media bucket"
+    },
+    {
+      "endpoint": "/rest/v1/complaint_media",
+      "method": "DELETE",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student (pending own), Worker (proof media)",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx",
+      "notes": "Worker delete filters only by media id without uploaded_by constraint"
+    },
+    {
+      "endpoint": "/rest/v1/complaint_comments",
+      "method": "GET",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student / Worker / Principal",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx, PrincipalPortal.jsx, hooks/useNotifications.js",
+      "notes": "Returns author full_name & role; anonymous masking performed client-side"
+    },
+    {
+      "endpoint": "/rest/v1/complaint_comments",
+      "method": "POST",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student / Worker / Principal",
+      "filePath": "web-portal/src/components/ComplaintComments.jsx",
+      "notes": "Insert discussion comment on complaint"
+    },
+    {
+      "endpoint": "/rest/v1/complaint_upvotes",
+      "method": "GET / POST / DELETE",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx",
+      "notes": "Toggle community upvote per student_id + complaint_id"
+    },
+    {
+      "endpoint": "/rest/v1/complaint_feedback",
+      "method": "GET / POST",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student (POST), Student / Worker / Principal (GET)",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx, PrincipalPortal.jsx",
+      "notes": "Star rating, satisfaction comment, and reopen flag"
+    },
+    {
+      "endpoint": "/rest/v1/portal_feedback",
+      "method": "GET",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Principal",
+      "filePath": "web-portal/src/pages/PrincipalPortal.jsx",
+      "notes": "Portal feedback analytics feed"
+    },
+    {
+      "endpoint": "/rest/v1/status_timeline",
+      "method": "GET / POST",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student / Worker / Principal",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx, PrincipalPortal.jsx, CalendarPage.jsx, useNotifications.js",
+      "notes": "Audit trail of status changes, hold requests, and remarks"
+    },
+    {
+      "endpoint": "/rest/v1/rpc/delete_own_account",
+      "method": "POST",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Authenticated user (self-delete)",
+      "filePath": "web-portal/src/pages/SettingsPage.jsx, android-app/mobile-web/src/pages/SettingsPage.jsx",
+      "notes": "Postgres SECURITY DEFINER RPC expected to delete auth.users + profiles"
+    },
+    {
+      "endpoint": "/storage/v1/object/grievance-media/{path}",
+      "method": "POST",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student / Worker / Principal",
+      "filePath": "web-portal/src/pages/ProfilePage.jsx, WallpaperPage.jsx, StudentPortal.jsx, WorkerPortal.jsx",
+      "notes": "Upload avatars, wallpapers, student evidence, and worker before/after media"
+    },
+    {
+      "endpoint": "/storage/v1/object/public/grievance-media/{path}",
+      "method": "GET",
+      "authRequired": "No (Public Bucket URL)",
+      "expectedRoles": "Public / Anyone with URL",
+      "filePath": "web-portal/src/supabaseClient.js, MediaGallery.jsx",
+      "notes": "getPublicUrl() serves uploaded evidence, avatars, and wallpapers publicly"
+    },
+    {
+      "endpoint": "/storage/v1/object/grievance-media",
+      "method": "DELETE",
+      "authRequired": "Yes (Bearer JWT)",
+      "expectedRoles": "Student (pending delete) / Worker (proof delete)",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx",
+      "notes": "Remove storage objects via client-parsed public URL path"
+    },
+    {
+      "endpoint": "/realtime/v1/websocket",
+      "method": "WSS",
+      "authRequired": "Yes (Anon Key + JWT)",
+      "expectedRoles": "Student / Worker / Principal",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx, WorkerPortal.jsx, PrincipalPortal.jsx, CalendarPage.jsx, useNotifications.js",
+      "notes": "Postgres CDC subscriptions on complaints, complaint_media, complaint_comments, status_timeline, portal_feedback"
+    },
+    {
+      "endpoint": "https://nominatim.openstreetmap.org/reverse",
+      "method": "GET",
+      "authRequired": "No (Third-Party Public API)",
+      "expectedRoles": "Client browser during geo-tagged media capture",
+      "filePath": "web-portal/src/components/MediaCaptureUploader.jsx",
+      "notes": "Transmits raw GPS lat/lng to OpenStreetMap Nominatim from client"
+    }
+  ],
+  "findings": [
+    {
+      "id": "SEC-001",
+      "severity": "Critical",
+      "category": "Authentication & Secrets",
+      "type": "Hardcoded Admin Secret & Client-Side Privilege Escalation in Registration",
+      "filePath": "web-portal/src/pages/AuthPage.jsx:158, android-app/mobile-web/src/pages/AuthPage.jsx:151",
+      "endpoint": "POST /auth/v1/signup",
+      "description": "The Principal Secret Admin Code (\"PRINCIPAL2026\") is hardcoded in client-side JavaScript and validated solely in the React UI before calling supabase.auth.signUp({ options: { data: { role, admin_code, principal_code } } }).",
+      "exploitationScenario": "An attacker inspects the compiled Vite JavaScript bundle to extract \"PRINCIPAL2026\" or submits a direct HTTP POST to /auth/v1/signup with user_metadata role=\"principal\", gaining administrative Principal access unless a server-side Postgres trigger strictly rejects unverified principal signups.",
+      "impact": "Complete administrative takeover of the Principal portal: full visibility into all student complaints (including anonymous and hostel-restricted reports), worker assignment control, and resolution verification.",
+      "recommendation": "Remove the hardcoded secret from client code immediately. Provision Principal accounts exclusively via server-side admin workflows or a Supabase Edge Function / Postgres Auth Hook using server-stored secrets (Supabase Vault/Edge env) and enforce role assignment server-side rather than trusting client-supplied user_metadata."
+    },
+    {
+      "id": "SEC-002",
+      "severity": "Critical",
+      "category": "Authorization & Session Integrity",
+      "type": "Client-Controlled Role Fallback & Self-Upsert Using Mutable User Metadata",
+      "filePath": "web-portal/src/App.jsx:106, android-app/mobile-web/src/App.jsx:110",
+      "endpoint": "POST /rest/v1/profiles",
+      "description": "When a profiles row is absent, AppRouter reads userObj.user_metadata.role from the client JWT, attempts a client-side upsert into public.profiles with that role, and if the upsert fails for fallbackRole === \"principal\", synthesizes an in-memory principal profile object and mounts PrincipalPortal.",
+      "exploitationScenario": "Any user whose Supabase user_metadata contains role=\"principal\" (or who calls supabase.auth.updateUser({ data: { role: \"principal\" } }) if metadata is client-writable, or triggers a failed profiles fetch) can cause the client router to render PrincipalPortal or persist an elevated role if RLS permits profile upserts.",
+      "impact": "Vertical privilege escalation from Student/Worker to Principal UI and potential database role escalation depending on RLS configuration on public.profiles.",
+      "recommendation": "Never read authorization roles from mutable user_metadata on the client and never allow client-side role writes in profiles.upsert(). Store authoritative roles in app_metadata or a locked profiles.role column writable only by service_role/triggers, and fail closed if the verified profile row is missing."
+    },
+    {
+      "id": "SEC-003",
+      "severity": "High",
+      "category": "Authorization & Data Exposure",
+      "type": "Client-Side Privacy & Anonymity Filtering on Unscoped Database Queries",
+      "filePath": "web-portal/src/pages/StudentPortal.jsx:319, web-portal/src/pages/WorkerPortal.jsx:127, web-portal/src/hooks/useNotifications.js:106",
+      "endpoint": "GET /rest/v1/complaints, /rest/v1/complaint_comments, /rest/v1/status_timeline, /rest/v1/complaint_media",
+      "description": "StudentPortal queries all complaints (including student:profiles!student_id with full_name, register_number, gender) and enforces Hostel gender/day-scholar visibility solely in JavaScript useMemo. Similarly, WorkerPortal fetches all complaint_media, complaint_comments, complaint_feedback, and status_timeline rows before filtering in JS, and useNotifications/ComplaintComments mask anonymous students only in UI rendering.",
+      "exploitationScenario": "An authenticated student or worker inspects browser DevTools network responses or queries PostgREST directly using their own Bearer JWT to read opposite-gender hostel complaints, unmasked student_id/full_name/register_number on anonymous complaints, or cross-department media.",
+      "impact": "Bypass of campus hostel privacy boundaries and de-anonymization of students who submitted anonymous grievances.",
+      "recommendation": "Enforce hostel visibility, department scoping, and anonymous author masking inside PostgreSQL Row-Level Security (RLS) policies and sanitized SQL views/RPCs (returning NULL for student_id/full_name when is_anonymous = true for non-Principal callers)."
+    },
+    {
+      "id": "SEC-004",
+      "severity": "High",
+      "category": "Authorization (IDOR / BOLA)",
+      "type": "Unscoped Mutation Queries Missing Ownership & Role Constraints",
+      "filePath": "web-portal/src/pages/WorkerPortal.jsx:360, web-portal/src/pages/StudentPortal.jsx:855",
+      "endpoint": "PATCH /rest/v1/complaints, DELETE /rest/v1/complaint_media",
+      "description": "Several update/delete queries filter solely by primary key id without scoping to assigned_worker_id, student_id, or role (e.g., WorkerPortal updates complaints by id alone and deletes complaint_media by id alone; StudentPortal updates student_rating/Reopened status by complaint id alone).",
+      "exploitationScenario": "If backend Supabase RLS policies allow any authenticated user or broad worker/student role to update/delete rows by UUID, a user can tamper with complaints assigned to other workers, delete another user's evidence media, or reopen complaints belonging to other students (IDOR).",
+      "impact": "Unauthorized grievance state tampering, destruction of audit evidence, and workflow integrity bypass.",
+      "recommendation": "Enforce strict RLS USING/WITH CHECK policies on every table (restricting status transitions per role and ownership) and mirror ownership filters (.eq(\"assigned_worker_id\", profile.id), .eq(\"uploaded_by\", profile.id)) in client queries as defense-in-depth."
+    },
+    {
+      "id": "SEC-005",
+      "severity": "High",
+      "category": "Input Validation & File Upload",
+      "type": "Missing File Type, Magic-Byte & Image Size Validation on Storage Uploads",
+      "filePath": "web-portal/src/components/MediaCaptureUploader.jsx:369, web-portal/src/pages/ProfilePage.jsx:93, web-portal/src/pages/WallpaperPage.jsx:53",
+      "endpoint": "POST /storage/v1/object/grievance-media/{path}",
+      "description": "MediaCaptureUploader enforces a 25 MB check only on video/* MIME types and performs no MIME/extension/size validation for images or arbitrary files. ProfilePage and WallpaperPage perform zero file type or size validation before uploading directly to the public grievance-media bucket.",
+      "exploitationScenario": "A malicious authenticated user uploads an HTML or SVG file containing embedded JavaScript, or an oversized binary payload, by bypassing the HTML <input accept=\"image/*\"> attribute or calling the Supabase Storage REST endpoint directly. Opening the public object URL in a browser renders active content.",
+      "impact": "Stored XSS on the storage origin, storage quota exhaustion (DoS), and distribution of malicious files via public complaint evidence links.",
+      "recommendation": "Configure Supabase Storage bucket allowed_mime_types (e.g., image/jpeg, image/png, image/webp, video/mp4, video/webm) and file_size_limit server-side; validate MIME, extension, magic bytes, and max size client-side; serve uploads with Content-Disposition: attachment or X-Content-Type-Options: nosniff."
+    },
+    {
+      "id": "SEC-006",
+      "severity": "Medium",
+      "category": "Configuration & Governance",
+      "type": "PostgreSQL Schema, RLS Policies & RPC Definitions Not Version-Controlled",
+      "filePath": "Repository root (missing supabase/migrations/*.sql)",
+      "endpoint": "PostgreSQL / PostgREST / rpc/delete_own_account",
+      "description": "No SQL migration files, Row-Level Security (RLS) policy definitions, or database trigger/function scripts (such as delete_own_account and profile creation triggers) are tracked in the repository.",
+      "exploitationScenario": "Without version-controlled RLS definitions and automated policy tests, misconfigured policies (such as missing WITH CHECK clauses or RLS disabled on new tables) can go undetected across environments.",
+      "impact": "Unverified authorization guarantees, configuration drift between dev/staging/prod Supabase projects, and inability to audit server-side security controls in CI.",
+      "recommendation": "Initialize Supabase CLI migrations (supabase/migrations/) containing all table DDLs, RLS policies, storage policies, and SECURITY DEFINER RPCs, and run automated pgTAP/RLS verification in CI."
+    },
+    {
+      "id": "SEC-007",
+      "severity": "Medium",
+      "category": "Input Validation & XSS",
+      "type": "Unvalidated URL Interpolation in CSS backgroundImage & Media Links",
+      "filePath": "web-portal/src/pages/WallpaperPage.jsx:272, web-portal/src/components/MediaGallery.jsx:23",
+      "endpoint": "PATCH /rest/v1/profiles, GET /rest/v1/complaint_media",
+      "description": "bg_image_url and file_url values persisted in the database or localStorage are rendered directly inside CSS url(\"...\") strings and <a href={item.file_url}> links without validating URL scheme (https:) or trusted origin.",
+      "exploitationScenario": "If an attacker writes a javascript: or malicious external URL into complaint_media.file_url or profiles.bg_image_url via the REST API, clicking the media tile or rendering the CSS URL can trigger unintended navigation, tracking pixels, or CSS injection.",
+      "impact": "Client-side phishing/redirect, IP/tracking disclosure via external CSS/image loads, and potential script execution via unsafe URI schemes in links.",
+      "recommendation": "Enforce an explicit URL validator allowing only https:// URLs from the configured Supabase Storage host or allowlisted preset domains both in DB CHECK constraints and UI rendering helpers."
+    },
+    {
+      "id": "SEC-008",
+      "severity": "Medium",
+      "category": "Input Validation & Injection",
+      "type": "CSV Formula Injection (Spreadsheet DDE Injection) in Principal Export",
+      "filePath": "web-portal/src/pages/PrincipalPortal.jsx:66, android-app/mobile-web/src/pages/PrincipalPortal.jsx",
+      "endpoint": "Client CSV Export (from GET /rest/v1/complaints)",
+      "description": "csvCell(val) escapes double quotes and newlines but does not neutralize spreadsheet formula prefixes (=, +, -, @, \\t, \\r).",
+      "exploitationScenario": "A student submits a grievance title or worker name starting with \"=\" or \"+\" formula syntax. When the Principal exports the CSV report and opens it in Microsoft Excel, the cell is evaluated as a formula.",
+      "impact": "Client-side spreadsheet formula execution / phishing prompt on the Principal administrator workstation.",
+      "recommendation": "Prefix any cell value whose trimmed string begins with =, +, -, @, tab, or carriage return with a single apostrophe (') inside csvCell()."
+    },
+    {
+      "id": "SEC-009",
+      "severity": "Medium",
+      "category": "Authentication & Session Policy",
+      "type": "Weak Minimum Password Policy (6 Characters) & No Client Password Strength Enforcement",
+      "filePath": "web-portal/src/pages/AuthPage.jsx:144, web-portal/src/pages/SettingsPage.jsx:48",
+      "endpoint": "POST /auth/v1/signup, PUT /auth/v1/user",
+      "description": "Registration, password recovery, and password change accept any 6-character string (e.g., \"123456\") with no complexity, entropy, or breached-password checks.",
+      "exploitationScenario": "Automated credential stuffing or online guessing attacks easily compromise student or worker accounts using common 6-character passwords.",
+      "impact": "Account takeover of student, maintenance worker, or administrative portals.",
+      "recommendation": "Raise minimum password length to 10-12+ characters in both Supabase Auth settings and frontend validation, enable HaveIBeenPwned leaked password protection in Supabase Auth, and enforce GoTrue rate limits / CAPTCHA."
+    },
+    {
+      "id": "SEC-010",
+      "severity": "Medium",
+      "category": "Mobile Configuration (Android / Capacitor)",
+      "type": "Permissive Android Manifest & WebView Settings (Cleartext Traffic, Backup, FileAccess)",
+      "filePath": "android-app/android/app/src/main/AndroidManifest.xml:27, android-app/android/app/src/main/java/com/campuspulse/app/MainActivity.java:136",
+      "endpoint": "Android Capacitor Bridge / WebView",
+      "description": "AndroidManifest.xml enables android:usesCleartextTraffic=\"true\" and android:allowBackup=\"true\", while MainActivity.java enables settings.setAllowFileAccess(true) and settings.setAllowContentAccess(true).",
+      "exploitationScenario": "Cleartext HTTP requests on untrusted campus Wi-Fi are vulnerable to network interception; allowBackup=\"true\" exposes localStorage Supabase JWT refresh tokens via ADB backup; setAllowFileAccess(true) broadens WebView file-scheme exposure.",
+      "impact": "Token extraction via device backup, MITM downgrade risks on non-HTTPS links, and widened WebView attack surface.",
+      "recommendation": "Set android:usesCleartextTraffic=\"false\" and android:allowBackup=\"false\" for release builds, disable setAllowFileAccess(false) unless strictly required by a legacy plugin, and rely on Capacitor https scheme + FileProvider."
+    },
+    {
+      "id": "SEC-011",
+      "severity": "Low",
+      "category": "Configuration & Security Headers",
+      "type": "Missing Content Security Policy (CSP) & Clickjacking Protections",
+      "filePath": "web-portal/index.html, android-app/mobile-web/index.html",
+      "endpoint": "All Frontend HTML Responses",
+      "description": "Neither web-portal/index.html nor deployment configuration defines a Content-Security-Policy (CSP), X-Frame-Options/frame-ancestors, or Referrer-Policy.",
+      "exploitationScenario": "Without CSP or frame-ancestors, any future XSS or third-party script issue has unrestricted script execution and the login/portal pages can be embedded in an attacker iframe (clickjacking).",
+      "impact": "Reduced defense-in-depth against XSS and UI redressing (clickjacking) attacks.",
+      "recommendation": "Configure strict response headers (Content-Security-Policy, X-Frame-Options: DENY, X-Content-Type-Options: nosniff, Referrer-Policy: strict-origin-when-cross-origin) at the hosting layer and add a CSP meta policy."
+    },
+    {
+      "id": "SEC-012",
+      "severity": "Low",
+      "category": "Privacy & Third-Party Integration",
+      "type": "Direct Client-Side Transmission of Precise GPS Coordinates to Third-Party Service",
+      "filePath": "web-portal/src/components/MediaCaptureUploader.jsx:305",
+      "endpoint": "GET https://nominatim.openstreetmap.org/reverse",
+      "description": "When capturing photo/video evidence, the browser sends the user's raw latitude and longitude directly to OpenStreetMap Nominatim along with client IP/User-Agent.",
+      "exploitationScenario": "User geolocation (including private hostel coordinates) and IP metadata are disclosed to an external third-party geocoding API without server-side proxying or coordinate rounding.",
+      "impact": "Privacy exposure of student location data to external third parties and potential rate-limiting/blocking by Nominatim public endpoints.",
+      "recommendation": "Proxy reverse-geocoding through a backend Edge Function without forwarding client IPs, round coordinates if street-level precision is unnecessary, and disclose third-party geocoding in privacy notice."
+    }
+  ],
+  "dependencies": {
+    "packages": [
+      {
+        "manifest": "web-portal (Production Web Frontend)",
+        "scope": "Production",
+        "dependenciesCount": 5,
+        "devDependenciesCount": 2,
+        "auditStatus": "live-npm-audit",
+        "vulnerabilities": {
+          "info": 0,
+          "low": 0,
+          "moderate": 0,
+          "high": 0,
+          "critical": 0,
+          "total": 0
+        }
+      },
+      {
+        "manifest": "android-app/mobile-web (Production Mobile Frontend)",
+        "scope": "Production",
+        "dependenciesCount": 8,
+        "devDependenciesCount": 3,
+        "auditStatus": "live-npm-audit",
+        "vulnerabilities": {
+          "info": 0,
+          "low": 0,
+          "moderate": 0,
+          "high": 0,
+          "critical": 0,
+          "total": 0
+        }
+      },
+      {
+        "manifest": "selenium-tests (QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "dependenciesCount": 2,
+        "devDependenciesCount": 0,
+        "auditStatus": "live-npm-audit",
+        "vulnerabilities": {
+          "info": 0,
+          "low": 0,
+          "moderate": 6,
+          "high": 2,
+          "critical": 0,
+          "total": 8
+        }
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "dependenciesCount": 4,
+        "devDependenciesCount": 0,
+        "auditStatus": "live-npm-audit",
+        "vulnerabilities": {
+          "info": 0,
+          "low": 2,
+          "moderate": 24,
+          "high": 28,
+          "critical": 5,
+          "total": 59
+        }
+      }
+    ],
+    "vulnRows": [
+      {
+        "manifest": "selenium-tests (QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "archiver",
+        "severity": "moderate",
+        "range": "0.20.0 - 7.0.1",
+        "fixAvailable": "exceljs@1.7.0",
+        "advisories": "archiver-utils, zip-stream"
+      },
+      {
+        "manifest": "selenium-tests (QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "archiver-utils",
+        "severity": "moderate",
+        "range": ">=0.2.0",
+        "fixAvailable": "exceljs@1.7.0",
+        "advisories": "glob"
+      },
+      {
+        "manifest": "selenium-tests (QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "exceljs",
+        "severity": "high",
+        "range": ">=0.3.1",
+        "fixAvailable": "exceljs@1.7.0",
+        "advisories": "archiver, unzipper, uuid"
+      },
+      {
+        "manifest": "selenium-tests (QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "glob",
+        "severity": "moderate",
+        "range": "<=14.0.5",
+        "fixAvailable": "exceljs@1.7.0",
+        "advisories": "Glob: Absolute `ignore` pattern silently bypassed when `root`/`cwd` path contains braces (https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)"
+      },
+      {
+        "manifest": "selenium-tests (QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "rimraf",
+        "severity": "moderate",
+        "range": "2.3.0 - 3.0.2 || 4.2.0 - 6.1.3",
+        "fixAvailable": "true",
+        "advisories": "glob"
+      },
+      {
+        "manifest": "selenium-tests (QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "unzipper",
+        "severity": "high",
+        "range": "<=0.12.4",
+        "fixAvailable": "exceljs@1.7.0",
+        "advisories": "unzipper: Zip Slip Arbitrary File Write via Sibling-Prefix Path Validation Bypass (https://github.com/advisories/GHSA-2756-j7rr-9464)"
+      },
+      {
+        "manifest": "selenium-tests (QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "uuid",
+        "severity": "moderate",
+        "range": "<11.1.1",
+        "fixAvailable": "exceljs@1.7.0",
+        "advisories": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided (https://github.com/advisories/GHSA-w5hq-g745-h8pq)"
+      },
+      {
+        "manifest": "selenium-tests (QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "zip-stream",
+        "severity": "moderate",
+        "range": "0.8.0 - 6.0.1",
+        "fixAvailable": "exceljs@1.7.0",
+        "advisories": "archiver-utils"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@appium/base-driver",
+        "severity": "high",
+        "range": "<=10.6.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "Appium: Reflected XSS / arbitrary JS in @appium/base-driver /test/guinea-pig* routes (https://github.com/advisories/GHSA-3wgp-x9p5-c7cc)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@appium/base-plugin",
+        "severity": "moderate",
+        "range": "1.7.1 - 3.0.0-rc.2 || 3.2.0 - 3.3.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "@appium/base-driver, @appium/support"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@appium/docutils",
+        "severity": "high",
+        "range": "<=2.2.2",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "@appium/support, diff, lodash, semver, yaml"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@appium/logger",
+        "severity": "high",
+        "range": "1.4.1 - 2.0.5",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "lodash"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@appium/support",
+        "severity": "critical",
+        "range": "<=8.0.0-beta.7",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "@appium/support has a Zip Slip arbitrary file write in its ZIP extraction (https://github.com/advisories/GHSA-rfx7-4xw3-gh4m) | Appium: Symlink based Zip Slip in @appium/support ZIP extraction (https://github.com/advisories/GHSA-qfxx-c367-67f8)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@appium/types",
+        "severity": "high",
+        "range": "0.20.1 - 0.26.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "@appium/logger"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@puppeteer/browsers",
+        "severity": "high",
+        "range": "<=2.13.2",
+        "fixAvailable": "true",
+        "advisories": "extract-zip, proxy-agent"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@wdio/config",
+        "severity": "high",
+        "range": "8.15.0 - 10.0.0-alpha.175",
+        "fixAvailable": "true",
+        "advisories": "@wdio/utils"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@wdio/utils",
+        "severity": "high",
+        "range": "8.15.0 - 10.0.0-alpha.175",
+        "fixAvailable": "true",
+        "advisories": "@puppeteer/browsers"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "@xmldom/xmldom",
+        "severity": "high",
+        "range": "<=0.8.14 || 0.9.0-beta.1 - 0.9.11",
+        "fixAvailable": "true",
+        "advisories": "xmldom: XML injection via unsafe CDATA serialization allows attacker-controlled markup insertion (https://github.com/advisories/GHSA-wh4c-j3r5-mjhp) | xmldom: XML injection via unsafe CDATA serialization allows attacker-controlled markup insertion (https://github.com/advisories/GHSA-wh4c-j3r5-mjhp) | xmldom: Uncontrolled recursion in XML serialization leads to DoS (https://github.com/advisories/GHSA-2v35-w6hq-6mfw)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "ajv",
+        "severity": "moderate",
+        "range": "7.0.0-alpha.0 - 8.17.1",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "ajv has ReDoS when using `$data` option (https://github.com/advisories/GHSA-2g4f-4pwh-qvx6)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "appium",
+        "severity": "high",
+        "range": "1.23.0-beta.0 - 4.0.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "@appium/base-driver, @appium/base-plugin, @appium/docutils, @appium/logger, @appium/support, @appium/types, ajv, axios, lodash, semver, ws, yaml"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "appium-adb",
+        "severity": "moderate",
+        "range": "9.0.0 - 12.12.6 || 12.13.1",
+        "fixAvailable": "true",
+        "advisories": "@appium/support"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "appium-chromedriver",
+        "severity": "moderate",
+        "range": "5.0.0 - 5.0.8 || 5.2.7 - 7.0.35",
+        "fixAvailable": "appium-chromium-driver@5.1.3",
+        "advisories": "@appium/base-driver, @appium/support"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "appium-chromium-driver",
+        "severity": "moderate",
+        "range": "<=1.5.1",
+        "fixAvailable": "appium-chromium-driver@5.1.3",
+        "advisories": "appium, appium-chromedriver"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "archiver",
+        "severity": "moderate",
+        "range": ">=0.20.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "archiver-utils, readdir-glob, zip-stream"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "archiver-utils",
+        "severity": "moderate",
+        "range": ">=0.2.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "glob"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "axios",
+        "severity": "high",
+        "range": "1.0.0 - 1.19.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "axios Requests Vulnerable To Possible SSRF and Credential Leakage via Absolute URL (https://github.com/advisories/GHSA-jr5f-v2jv-69x6) | Axios is vulnerable to DoS attack through lack of data size check (https://github.com/advisories/GHSA-4hjh-wcwx-xvwj) | Axios has a NO_PROXY Hostname Normalization Bypass that Leads to SSRF (https://github.com/advisories/GHSA-3p68-rc4w-qgx5)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "basic-ftp",
+        "severity": "high",
+        "range": "<=6.2.3",
+        "fixAvailable": "true",
+        "advisories": "basic-ftp: Quadratic-time CPU denial of service in Client.list() Unix directory-listing parser (RE_LINE backtracking) (https://github.com/advisories/GHSA-c475-qrg2-pj4r) | basic-ftp: Uncaught TypeError in MLSD directory-listing parser via __proto__ fact name causes DoS in Client.list() (https://github.com/advisories/GHSA-5pm8-86m8-9m6r) | basic-ftp: Uncaught exception crashes the Node.js process when a password (or resumed-download path) contains CR/LF (https://github.com/advisories/GHSA-r4jh-29pc-gfqr)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "body-parser",
+        "severity": "high",
+        "range": "<=1.20.8 || 2.0.0-beta.1 - 2.0.2",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "body-parser vulnerable to denial of service when invalid limit value silently disables size enforcement (https://github.com/advisories/GHSA-v422-hmwv-36x6) | body-parser vulnerable to Denial of Service via trailing bytes after a compressed request body (https://github.com/advisories/GHSA-27r3-jxmh-p828)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "brace-expansion",
+        "severity": "high",
+        "range": "<=1.1.20 || 2.0.0 - 2.1.6",
+        "fixAvailable": "true",
+        "advisories": "brace-expansion Regular Expression Denial of Service vulnerability (https://github.com/advisories/GHSA-v6h2-p8h4-qcjw) | brace-expansion Regular Expression Denial of Service vulnerability (https://github.com/advisories/GHSA-v6h2-p8h4-qcjw) | brace-expansion: Zero-step sequence causes process hang and memory exhaustion (https://github.com/advisories/GHSA-f886-m6hf-6m8v)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "cheerio",
+        "severity": "moderate",
+        "range": ">=1.0.0-rc.1",
+        "fixAvailable": "true",
+        "advisories": "cheerio-select"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "cheerio-select",
+        "severity": "moderate",
+        "range": ">=1.0.0",
+        "fixAvailable": "true",
+        "advisories": "css-select, css-what"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "cross-spawn",
+        "severity": "critical",
+        "range": "7.0.0 - 7.1.0",
+        "fixAvailable": "true",
+        "advisories": "cross-spawn: Command injection on Windows when spawning batch files (https://github.com/advisories/GHSA-ghv9-86vm-4v8m) | cross-spawn: Argument injection on Windows via backslashes before a double quote (https://github.com/advisories/GHSA-m6qr-m48x-3xhh) | cross-spawn: Command injection on Windows when the command is not a plain program name or path (https://github.com/advisories/GHSA-w3gc-668g-rf8f)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "css-select",
+        "severity": "moderate",
+        "range": "2.1.0 - 6.0.0",
+        "fixAvailable": "true",
+        "advisories": "css-what"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "css-what",
+        "severity": "moderate",
+        "range": "2.0.0 - 8.0.0",
+        "fixAvailable": "true",
+        "advisories": "css-what accepts and re-emits raw CSS structural delimiters in selectors (scope-escape / CSS injection in consumers) (https://github.com/advisories/GHSA-4x64-245j-54h4) | css-what: Deeply nested selectors overflow the parser call stack (https://github.com/advisories/GHSA-2xp8-p559-r942) | css-what: Serializing deeply nested selector ASTs exhausts the call stack (https://github.com/advisories/GHSA-9j36-46c5-8qff)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "diff",
+        "severity": "low",
+        "range": "6.0.0 - 8.0.2",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "jsdiff has a Denial of Service vulnerability in parsePatch and applyPatch (https://github.com/advisories/GHSA-73rr-hh4g-fpgx)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "exceljs",
+        "severity": "high",
+        "range": ">=0.3.1",
+        "fixAvailable": "exceljs@3.4.0",
+        "advisories": "archiver, unzipper, uuid"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "express",
+        "severity": "high",
+        "range": "4.0.0-rc1 - 4.22.2 || 5.0.0-alpha.1 - 5.0.1",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "body-parser, path-to-regexp, qs"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "extract-zip",
+        "severity": "high",
+        "range": "*",
+        "fixAvailable": "true",
+        "advisories": "extract-zip unvalidated symlink path traversal (https://github.com/advisories/GHSA-jmr9-qjv8-65gv) | extract-zip allows arbitrary file writes through symlink archive entries (https://github.com/advisories/GHSA-7pqw-9j4j-h8q3)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "follow-redirects",
+        "severity": "moderate",
+        "range": "<=1.15.11",
+        "fixAvailable": "true",
+        "advisories": "follow-redirects leaks Custom Authentication Headers to Cross-Domain Redirect Targets (https://github.com/advisories/GHSA-r4q5-vmmm-2653)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "form-data",
+        "severity": "critical",
+        "range": "4.0.0 - 4.0.5",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "form-data uses unsafe random function in form-data for choosing boundary (https://github.com/advisories/GHSA-fjxv-7rqg-78g4) | form-data: CRLF injection in form-data via unescaped multipart field names and filenames (https://github.com/advisories/GHSA-hmw2-7cc7-3qxx)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "get-uri",
+        "severity": "high",
+        "range": "5.0.0 - 8.0.1",
+        "fixAvailable": "true",
+        "advisories": "basic-ftp"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "glob",
+        "severity": "high",
+        "range": "<=14.0.5",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "glob CLI: Command injection via -c/--cmd executes matches with shell:true (https://github.com/advisories/GHSA-5j98-mcp5-4vw2) | Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal (https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) | Glob: Absolute `ignore` pattern silently bypassed when `root`/`cwd` path contains braces (https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "lodash",
+        "severity": "high",
+        "range": "4.0.0 - 4.17.23",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "lodash vulnerable to Code Injection via `_.template` imports key names (https://github.com/advisories/GHSA-r5fr-rjxr-66jc) | Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions (https://github.com/advisories/GHSA-xxjr-mmjv-4gpg)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "minimatch",
+        "severity": "high",
+        "range": "<=3.1.3 || 5.0.0 - 5.1.7 || 7.0.0 - 11.0.7",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern (https://github.com/advisories/GHSA-3ppc-4f35-3m26) | minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern (https://github.com/advisories/GHSA-3ppc-4f35-3m26) | minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern (https://github.com/advisories/GHSA-3ppc-4f35-3m26)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "moment",
+        "severity": "moderate",
+        "range": "2.29.2 - 2.30.1",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "moment vulnerable to Path Traversal via crafted non-string locale name (https://github.com/advisories/GHSA-4p3w-j4w9-5jqw)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "morgan",
+        "severity": "moderate",
+        "range": "<=1.12.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "morgan vulnerable to Log Forging via unneutralized control characters in :remote-user (https://github.com/advisories/GHSA-4vj7-5mj6-jm8m) | morgan vulnerable to Log Forging via unescaped Unicode line separators (https://github.com/advisories/GHSA-jxfw-x594-9x9m) | morgan vulnerable to Log Injection via unescaped double quote in quoted log fields (https://github.com/advisories/GHSA-9f6g-j8ch-79g4)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "mv",
+        "severity": "moderate",
+        "range": ">=2.1.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "rimraf"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "on-headers",
+        "severity": "low",
+        "range": "<1.1.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "on-headers is vulnerable to http response header manipulation (https://github.com/advisories/GHSA-76c9-3jph-rj3q)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "pac-proxy-agent",
+        "severity": "high",
+        "range": "6.0.0 - 9.1.0",
+        "fixAvailable": "true",
+        "advisories": "get-uri"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "path-to-regexp",
+        "severity": "high",
+        "range": "<=0.1.12 || 8.0.0 - 8.3.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "path-to-regexp vulnerable to Regular Expression Denial of Service via multiple route parameters (https://github.com/advisories/GHSA-37ch-88jc-xwx2) | path-to-regexp vulnerable to Denial of Service via sequential optional groups (https://github.com/advisories/GHSA-j3q9-mxjg-w52f) | path-to-regexp vulnerable to Regular Expression Denial of Service via multiple wildcards (https://github.com/advisories/GHSA-27v5-c462-wpq7)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "proxy-addr",
+        "severity": "critical",
+        "range": "1.1.0 - 2.0.7",
+        "fixAvailable": "true",
+        "advisories": "proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet (https://github.com/advisories/GHSA-jqcg-44mw-7w3h)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "proxy-agent",
+        "severity": "high",
+        "range": "6.0.0 - 8.0.2",
+        "fixAvailable": "true",
+        "advisories": "pac-proxy-agent"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "qs",
+        "severity": "moderate",
+        "range": "<=6.16.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "qs's arrayLimit bypass in comma parsing allows denial of service (https://github.com/advisories/GHSA-w7fw-mjwx-w883) | qs's arrayLimit bypass in its bracket notation allows DoS via memory exhaustion (https://github.com/advisories/GHSA-6rw7-vpxm-498p) | qs has a remotely triggerable DoS: qs.stringify crashes with TypeError on null/undefined entries in comma-format arrays when encodeValuesOnly is set (https://github.com/advisories/GHSA-q8mj-m7cp-5q26)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "readdir-glob",
+        "severity": "moderate",
+        "range": "2.0.0 - 3.0.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "minimatch"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "rimraf",
+        "severity": "moderate",
+        "range": "2.3.0 - 3.0.2 || 4.2.0 - 6.1.3",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "glob"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "semver",
+        "severity": "moderate",
+        "range": ">=7.0.0 <7.8.6 || <5.7.3",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "node-semver has Regular Expression Denial of Service (ReDoS) in range parsing (https://github.com/advisories/GHSA-rfgr-cjwv-66j6) | node-semver has Regular Expression Denial of Service (ReDoS) in range parsing (https://github.com/advisories/GHSA-rfgr-cjwv-66j6)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "sharp",
+        "severity": "high",
+        "range": "<=0.35.5-rc.1",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "sharp inherited vulnerabilities in libvips: CVE-2026-33327, CVE-2026-33328, CVE-2026-35590, CVE-2026-35591 (https://github.com/advisories/GHSA-f88m-g3jw-g9cj) | sharp: Vulnerabilities in libheif: GHSA-g89c-p67h-r497 and GHSA-2jg2-4ch7-h545 (https://github.com/advisories/GHSA-rgj7-g3m4-5g8c) | sharp : Vulnerability in librsvg dependency CVE-2026-96889 (https://github.com/advisories/GHSA-wq5f-xc86-pv6w)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "shell-quote",
+        "severity": "critical",
+        "range": "<=1.8.4",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "shell-quote quote() does not escape newlines in object .op values (https://github.com/advisories/GHSA-w7jw-789q-3m8p) | shell-quote: Quadratic-complexity Denial of Service in `parse()` (CWE-407) (https://github.com/advisories/GHSA-395f-4hp3-45gv)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "unzipper",
+        "severity": "high",
+        "range": "<=0.12.4",
+        "fixAvailable": "exceljs@3.4.0",
+        "advisories": "unzipper: Zip Slip Arbitrary File Write via Sibling-Prefix Path Validation Bypass (https://github.com/advisories/GHSA-2756-j7rr-9464)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "uuid",
+        "severity": "moderate",
+        "range": "<11.1.1",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided (https://github.com/advisories/GHSA-w5hq-g745-h8pq)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "validate.js",
+        "severity": "moderate",
+        "range": "*",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "validate.js Regular Expression Denial of Service vulnerability (https://github.com/advisories/GHSA-rv73-9c8w-jp4c)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "webdriver",
+        "severity": "high",
+        "range": "8.15.0 - 10.0.0-alpha.175",
+        "fixAvailable": "true",
+        "advisories": "@wdio/config, @wdio/utils"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "webdriverio",
+        "severity": "high",
+        "range": ">=8.15.0",
+        "fixAvailable": "true",
+        "advisories": "@wdio/config, @wdio/utils, archiver, cheerio, webdriver"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "ws",
+        "severity": "high",
+        "range": "8.0.0 - 8.22.2",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "ws: Uninitialized memory disclosure (https://github.com/advisories/GHSA-58qx-3vcg-4xpx) | ws: Memory exhaustion DoS from tiny fragments and data chunks (https://github.com/advisories/GHSA-96hv-2xvq-fx4p) | ws: Memory exhaustion DoS via unbounded automatic pong responses (https://github.com/advisories/GHSA-37g9-w4hg-h9qr)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "yaml",
+        "severity": "moderate",
+        "range": "2.0.0 - 2.8.2",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "yaml is vulnerable to Stack Overflow via deeply nested YAML collections (https://github.com/advisories/GHSA-48c2-rrv3-qjmp)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "yauzl",
+        "severity": "moderate",
+        "range": "3.2.0",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "yauzl contains an off-by-one error (https://github.com/advisories/GHSA-gmq8-994r-jv83)"
+      },
+      {
+        "manifest": "appium-tests (Mobile QA Automation)",
+        "scope": "Dev/Test Tooling",
+        "package": "zip-stream",
+        "severity": "moderate",
+        "range": "0.8.0 - 6.0.1",
+        "fixAvailable": "appium@4.1.0",
+        "advisories": "archiver-utils"
+      }
+    ]
+  },
+  "dast": {
+    "executed": false,
+    "target": null,
+    "reason": "Skipped (no API_BASE_URL supplied; managed external Supabase backend not probed without explicit target).",
+    "checks": []
+  }
+}

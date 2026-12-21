@@ -1,0 +1,16 @@
+{
+  "name": "campuspulse-security-tooling",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Framework-agnostic Backend Discovery, SAST, DAST probe, and Excel/Markdown Security Report Generator",
+  "type": "module",
+  "scripts": {
+    "detect": "node detect-backend.mjs",
+    "scan": "node sast-and-api-scan.mjs",
+    "report": "node generate-security-reports.mjs",
+    "all": "node detect-backend.mjs && node sast-and-api-scan.mjs && node generate-security-reports.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}

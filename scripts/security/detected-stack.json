@@ -1,0 +1,39 @@
+{
+  "scannedAt": "2026-12-19T11:38:16.817Z",
+  "repoRoot": "C:\\Users\\Sriva\\OneDrive\\Desktop\\final year project PDD\\campus-grievance",
+  "totalFilesScanned": 208,
+  "primaryBackend": {
+    "type": "Backend-as-a-Service (BaaS)",
+    "framework": "Supabase (PostgREST + GoTrue + Realtime + Storage)",
+    "language": "PostgreSQL / SQL + TypeScript/JavaScript Client SDK",
+    "architecture": "Serverless BaaS REST, RPC, Storage & WebSocket Channels",
+    "auth": "Supabase GoTrue JWT (Bearer Access + Refresh Tokens)",
+    "authorization": "PostgreSQL Row-Level Security (RLS) + Client Role Routing",
+    "database": "PostgreSQL (Managed via Supabase)",
+    "orm": "PostgREST Query Builder (@supabase/supabase-js v2.49.1)"
+  },
+  "allDetectedBackends": [
+    {
+      "type": "Backend-as-a-Service (BaaS)",
+      "framework": "Supabase (PostgREST + GoTrue + Realtime + Storage)",
+      "language": "PostgreSQL / SQL + TypeScript/JavaScript Client SDK",
+      "architecture": "Serverless BaaS REST, RPC, Storage & WebSocket Channels",
+      "auth": "Supabase GoTrue JWT (Bearer Access + Refresh Tokens)",
+      "authorization": "PostgreSQL Row-Level Security (RLS) + Client Role Routing",
+      "database": "PostgreSQL (Managed via Supabase)",
+      "orm": "PostgREST Query Builder (@supabase/supabase-js v2.49.1)"
+    }
+  ],
+  "frontends": [
+    "React 18 + Vite (web-portal)",
+    "Capacitor 9 Android Hybrid WebView (android-app)"
+  ],
+  "packageManifests": [
+    "android-app/appium-tests/package.json",
+    "android-app/mobile-web/package.json",
+    "appium-tests/package.json",
+    "scripts/security/package.json",
+    "selenium-tests/package.json",
+    "web-portal/package.json"
+  ]
+}

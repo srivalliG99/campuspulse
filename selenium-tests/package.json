@@ -1,0 +1,14 @@
+{
+  "name": "campuspulse-selenium-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Selenium WebDriver E2E test suite for CampusPulse web frontend with Excel reporting",
+  "scripts": {
+    "test": "node tests/login-tests.js",
+    "test:login": "node tests/login-tests.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "selenium-webdriver": "^4.29.0"
+  }
+}

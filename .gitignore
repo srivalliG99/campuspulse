@@ -30,8 +30,10 @@ android-app/.idea/
 .DS_Store
 *.log
 
-# Automated Test Reports & Local Python Venv
+# Automated Test Reports & Local Python/Appium Venvs
 tests/reports/
 tests/.venv/
+.appium/
+**/.appium/
 __pycache__/
 *.pyc

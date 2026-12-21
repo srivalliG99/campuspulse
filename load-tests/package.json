@@ -1,0 +1,13 @@
+{
+  "name": "campuspulse-load-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Baseline/Load Testing Suite (100 concurrent virtual users for 60s) for CampusPulse",
+  "scripts": {
+    "load:baseline": "node run-baseline-load.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}
